@@ -164,8 +164,8 @@ const byK = Object.fromEntries(ALL.map(t => [t.k, t]));
 const keyOf = label => (ALL.find(t => t.rx && t.rx.test(String(label).trim())) || { k: 'etc' }).k;
 
 const EXAMPLE = [
-  { id: 'ex1', example: true, patient: '예시 환자 A', phase: '치료 전', date: '예시', n: 100, ai: { neu: 76, lym: 15, mon: 5, eos: 3, bas: 1 }, human: { neu: 78, lym: 14, mon: 5, eos: 2, bas: 1 }, agree: { same: 91, total: 100 }, sec: { human: 412, ai: 3.8 } },
-  { id: 'ex2', example: true, patient: '예시 환자 A', phase: '치료 후', date: '예시', n: 100, ai: { neu: 56, lym: 32, mon: 7, eos: 4, bas: 1 }, human: null, agree: null, sec: { ai: 3.6 } }
+  { id: 'ex1', example: true, patient: '예시 환자 A', date: '예시', n: 100, ai: { neu: 76, lym: 15, mon: 5, eos: 3, bas: 1 }, human: { neu: 78, lym: 14, mon: 5, eos: 2, bas: 1 }, agree: { same: 91, total: 100 }, sec: { human: 412, ai: 3.8 } },
+  { id: 'ex2', example: true, patient: '예시 환자 A', date: '예시', n: 100, ai: { neu: 56, lym: 32, mon: 7, eos: 4, bas: 1 }, human: null, agree: null, sec: { ai: 3.6 } }
 ];
 
 let model = null, mModel = null, tab = 'test';
@@ -176,7 +176,7 @@ const isMalaria = labels => labels.length === 2 && labels.some(l => malKey(l) ==
 let records = store.get('blood.records', []);
 let S = null;      // current test session
 let selPatient = null, confirmDel = null;
-const newSession = () => ({ patient: '', phase: '치료 전', items: [], stage: 'setup', idx: 0, t0: 0, sec: {}, result: null });
+const newSession = () => ({ patient: '', items: [], stage: 'setup', idx: 0, t0: 0, sec: {}, result: null });
 S = newSession();
 
 // ---------- helpers ----------
@@ -249,7 +249,7 @@ function resultHTML(r, live) {
   const others = (main.erb || 0) + (main.plt || 0) + (main.etc || 0);
   const wrongs = live && hasH && hasA ? S.items.filter(it => it.human !== it.ai) : [];
   return `<section class="card">
-    <div class="row" style="justify-content:space-between"><h2>${r.example ? '<span class="ex">예시</span>' : ''}${esc(r.patient)} · ${esc(r.phase)}</h2><span class="muted">${esc(r.date)}</span></div>
+    <div class="row" style="justify-content:space-between"><h2>${r.example ? '<span class="ex">예시</span>' : ''}${esc(r.patient)}</h2><span class="muted">${esc(r.date)}</span></div>
     ${r.example ? '<p class="note">이런 모양으로 결과가 나와요. 위에서 환자 사진을 올리면 직접 검사할 수 있어요.</p>' : ''}
     <div class="stats">
       <div class="stat"><b>${wbcTotal(main)}개</b><span>센 백혈구${others ? ` (그 밖의 세포 ${others}개)` : ''}</span></div>
@@ -268,7 +268,7 @@ function resultHTML(r, live) {
     <p class="note warn"><b>주의</b> 백혈구 비율만으로 병을 정할 수는 없어요. 실제 진단은 의사가 증상과 여러 검사를 함께 보고 해요. 같은 결과도 원인이 여러 가지일 수 있어요.</p>
     <p class="muted">세포 100개를 세면 1개가 1%예요. 그래서 수가 적은 호염기구는 0개만 나와도 정상일 수 있어요.</p>
     ${wrongs.length ? `<h3>사람과 AI의 판단이 다른 세포 ${wrongs.length}개</h3><div class="thumbs">${wrongs.slice(0, 30).map(it => `<figure class="bad"><img src="${it.url}" alt=""><figcaption>사람 ${byK[it.human].name}<br>AI ${byK[it.ai].name}</figcaption></figure>`).join('')}</div>` : ''}
-    ${live ? `<div class="row"><button class="btn solid" type="button" id="newTest">다음 검사하기</button>${records.some(x => x.patient === r.patient && x.id !== r.id) ? `<button class="btn" type="button" data-compare="${esc(r.patient)}">치료 전후 비교</button>` : ''}</div>` : ''}
+    ${live ? `<div class="row"><button class="btn solid" type="button" id="newTest">다음 검사하기</button><button class="btn" type="button" data-patient="${esc(r.patient)}">이 환자 보관함 보기</button></div>` : ''}
   </section>`;
 }
 
@@ -276,37 +276,18 @@ function viewRecords() {
   const list = records.length ? records : EXAMPLE;
   const patients = [...new Set(list.map(r => r.patient))];
   if (!selPatient || !patients.includes(selPatient)) selPatient = patients[0];
-  const mine = list.filter(r => r.patient === selPatient);
-  const before = mine.find(r => r.phase === '치료 전'), after = [...mine].reverse().find(r => r.phase === '치료 후');
+  const mine = list.filter(r => r.patient === selPatient).reverse();
   return `<section class="card">
-    <h2>${records.length ? '검사 기록' : '<span class="ex">예시</span>검사 기록'}</h2>
-    ${records.length ? '' : '<p class="note">아직 저장된 검사가 없어서 예시를 보여 줘요.</p>'}
-    <div class="field"><label for="psel">환자</label><select id="psel">${patients.map(p => `<option ${p === selPatient ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
-    <div style="display:grid;gap:8px">${mine.map(r => `<div class="rec"><div><b>${esc(r.phase)}</b> <span class="muted">${esc(r.date)} · 백혈구 ${wbcTotal(r.ai || r.human)}개 · ${r.ai ? 'AI' : '사람'}${r.human && r.ai ? '+사람' : ''}</span></div>
-      <div class="row">${r.example ? '' : (confirmDel === r.id ? `<button class="btn danger" type="button" data-delyes="${r.id}">지우기</button><button class="btn" type="button" id="delNo">취소</button>` : `<button class="btn" type="button" data-show="${r.id}">보기</button><button class="btn danger" type="button" data-del="${r.id}">삭제</button>`)}</div></div>`).join('')}</div>
+    <h2>${records.length ? '환자별 보관함' : '<span class="ex">예시</span>환자별 보관함'}</h2>
+    ${records.length ? '<p class="muted">환자 이름을 누르면 그 환자의 검사 결과가 모두 나와요.</p>' : '<p class="note">아직 저장된 검사가 없어서 예시를 보여 줘요. 검사할 때 적은 환자 이름별로 결과가 모여요.</p>'}
+    <div class="row">${patients.map(p => `<button class="btn${p === selPatient ? ' solid' : ''}" type="button" data-patient="${esc(p)}">${esc(p)} · ${list.filter(r => r.patient === p).length}건</button>`).join('')}</div>
   </section>
-  ${before && after ? compareHTML(before, after) : `<section class="card"><h2>치료 전후 비교</h2><p class="muted">같은 환자의 '치료 전'과 '치료 후' 검사가 모두 있어야 비교할 수 있어요.</p></section>`}
+  <section class="card">
+    <h2>${esc(selPatient)}의 검사 결과 ${mine.length}건</h2>
+    <div style="display:grid;gap:8px">${mine.map((r, i) => `<div class="rec"><div><b>${mine.length - i}번째 검사</b> <span class="muted">${esc(r.date)} · 백혈구 ${wbcTotal(r.ai || r.human)}개 · ${r.ai ? 'AI' : '사람'}${r.human && r.ai ? '+사람' : ''}</span></div>
+      <div class="row">${confirmDel === r.id ? `<button class="btn danger" type="button" data-delyes="${r.id}">지우기</button><button class="btn" type="button" id="delNo">취소</button>` : `<button class="btn" type="button" data-show="${r.id}">보기</button>${r.example ? '' : `<button class="btn danger" type="button" data-del="${r.id}">삭제</button>`}`}</div></div>`).join('')}</div>
+  </section>
   <div id="detail"></div>`;
-}
-function compareHTML(a, b) {
-  const ca = a.ai || a.human, cb = b.ai || b.human;
-  const lines = [];
-  const bars = TYPES.filter(t => t.lo != null).map(t => {
-    const pa = pct(ca, t.k), pb = pct(cb, t.k), fa = flagOf(t, pa), fb = flagOf(t, pb);
-    if (fa !== 'ok' && fb === 'ok') lines.push(`<p class="hint"><b>${t.name}</b> ${pa.toFixed(0)}% → ${pb.toFixed(0)}%: 정상 범위로 돌아왔어요.</p>`);
-    else if (fa !== 'ok' && fb !== 'ok' && fa) lines.push(`<p class="hint"><b>${t.name}</b> ${pa.toFixed(0)}% → ${pb.toFixed(0)}%: 아직 정상 범위를 벗어나 있어요.</p>`);
-    else if (fa === 'ok' && fb && fb !== 'ok') lines.push(`<p class="hint"><b>${t.name}</b> ${pa.toFixed(0)}% → ${pb.toFixed(0)}%: 치료 뒤 정상 범위를 벗어났어요. 다른 변화가 있었는지 살펴보세요.</p>`);
-    const sc = v => Math.min(100, v / 80 * 100);
-    return `<div class="cbar"><span class="nm">${t.name}</span><span class="track"><span class="band" style="left:${sc(t.lo)}%;width:${Math.max(1, sc(t.hi) - sc(t.lo))}%"></span><span class="val a2" style="width:${sc(pa)}%;background:var(--ink-soft)"></span><span class="val b" style="width:${sc(pb)}%;background:var(--rose);opacity:1"></span></span><span class="pct">${pb.toFixed(0)}%</span></div>`;
-  }).join('');
-  return `<section class="card">
-    <h2>${a.example ? '<span class="ex">예시</span>' : ''}치료 전후 비교 · ${esc(a.patient)}</h2>
-    <div class="chart">${bars}</div>
-    <div class="legend"><span><i style="background:var(--band);border:1px solid var(--ok)"></i>정상 범위</span><span><i style="background:var(--ink-soft)"></i>치료 전</span><span><i style="background:var(--rose)"></i>치료 후</span></div>
-    <h3>약효 판정 도우미</h3>
-    ${lines.length ? lines.join('') : '<p class="hint">치료 전후 모두 정상 범위 안이거나, 큰 변화가 없어요.</p>'}
-    <p class="note">약이 효과가 있었는지 판단하려면, 같은 방법으로 센 결과끼리 비교해야 해요. 다른 원인으로 바뀌었을 가능성도 함께 생각해 보세요.</p>
-  </section>`;
 }
 
 function viewModel() {
@@ -362,7 +343,7 @@ function viewHelp() {
       <li>[세포찾기]에서 직접 찍은 현미경 사진을 고르면, AI가 사진 속 백혈구마다 상자와 이름표를 달아요. 틀린 이름표는 상자를 눌러 고치고, 놓친 세포는 그 자리를 눌러 더한 뒤 저장해요.</li>
       <li>[검사]에서 환자 이름과 시점을 적고, 환자 폴더의 사진을 모두 골라요.</li>
       <li>먼저 직접 세어 본 뒤 AI 결과와 비교해요.</li>
-      <li>같은 환자의 '치료 후' 사진도 검사하고 [기록·비교]에서 약효를 판정해요.</li>
+      <li>[기록]의 환자별 보관함에서 환자마다 검사 결과를 모아 봐요.</li>
       <li>추가 미션: 클래스 이름을 <b>감염, 정상</b>으로 정해 말라리아 모델을 만들고 [모델]에 올리면, 적혈구 사진마다 감염 여부를 판정해요.</li>
     </ol>
     <h3>정상 범위</h3>
@@ -405,7 +386,7 @@ async function runAI() {
 }
 function finish() {
   const hasH = S.items.some(it => it.human), hasA = S.items.some(it => it.ai);
-  const r = { id: 'r' + Date.now().toString(36), patient: S.patient || '이름 없는 환자', phase: S.phase, date: now(), n: S.items.length,
+  const r = { id: 'r' + Date.now().toString(36), patient: S.patient || '이름 없는 환자', date: now(), n: S.items.length,
     ai: hasA ? countKeys(S.items, 'ai') : null, human: hasH ? countKeys(S.items, 'human') : null, agree: null, sec: { ...S.sec } };
   if (hasH && hasA) r.agree = { same: S.items.filter(it => it.human === it.ai).length, total: S.items.length };
   records.push(r);
@@ -555,7 +536,7 @@ function diagnoseCells() {
   const name = ($('#colName')?.value || '').trim() || '내 혈액 표본'; F.patient = name;
   const human = {}, ai = {}; let same = 0, withAI = 0;
   for (const c of F.cells) { human[c.label] = (human[c.label] || 0) + 1; if (c.ai) { ai[c.ai] = (ai[c.ai] || 0) + 1; withAI++; if (c.ai === c.label) same++; } }
-  const r = { id: 'r' + Date.now().toString(36), patient: name, phase: '한 번만', date: now(), n: F.cells.length, ai: withAI === F.cells.length ? ai : null, human, agree: withAI === F.cells.length ? { same, total: withAI } : null, sec: {} };
+  const r = { id: 'r' + Date.now().toString(36), patient: name, date: now(), n: F.cells.length, ai: withAI === F.cells.length ? ai : null, human, agree: withAI === F.cells.length ? { same, total: withAI } : null, sec: {} };
   records.push(r); store.set('blood.records', records);
   S = newSession(); S.result = r; S.stage = 'done'; tab = 'test'; render(); window.scrollTo(0, 0);
 }
@@ -598,8 +579,8 @@ document.addEventListener('click', e => {
     return render();
   }
   if (b.dataset.relabel) { const bx = F.boxes[F.sel]; if (bx) bx.label = b.dataset.relabel; return render(); }
-  if (b.dataset.compare) { selPatient = b.dataset.compare; tab = 'records'; return render(); }
-  if (b.dataset.show) { const r = records.find(x => x.id === b.dataset.show); $('#detail').innerHTML = resultHTML(r, false); $('#detail').scrollIntoView({ behavior: 'smooth' }); return; }
+  if (b.dataset.patient) { selPatient = b.dataset.patient; tab = 'records'; confirmDel = null; return render(); }
+  if (b.dataset.show) { const r = records.find(x => x.id === b.dataset.show) || EXAMPLE.find(x => x.id === b.dataset.show); $('#detail').innerHTML = resultHTML(r, false); $('#detail').scrollIntoView({ behavior: 'smooth' }); return; }
   if (b.dataset.del) { confirmDel = b.dataset.del; return render(); }
   if (b.dataset.delyes) { records = records.filter(r => r.id !== b.dataset.delyes); store.set('blood.records', records); confirmDel = null; toast('기록을 지웠어요.'); return render(); }
   switch (b.id) {
@@ -609,7 +590,7 @@ document.addEventListener('click', e => {
     case 'startAI': S.patient = $('#pname').value.trim(); S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; return runAI();
     case 'undo': if (S.idx) { S.idx--; S.items[S.idx].human = null; } return render();
     case 'cancel': clearInterval(clockT); S.stage = 'setup'; return render();
-    case 'newTest': { const keep = S.patient; S.items.forEach(it => URL.revokeObjectURL(it.url)); S = newSession(); S.patient = keep; S.phase = '치료 후'; return render(); }
+    case 'newTest': { const keep = S.patient; S.items.forEach(it => URL.revokeObjectURL(it.url)); S = newSession(); S.patient = keep; return render(); }
     case 'delNo': confirmDel = null; return render();
     case 'loadModel': return $('#modelInput').click();
     case 'unload': model = null; idb.clear(); toast('모델을 내렸어요.'); return render();
@@ -632,7 +613,6 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'pname') S.patient = t.value.trim();
-  if (t.id === 'psel') { selPatient = t.value; return render(); }
   if (t.id === 'imgInput' || t.id === 'dirInput') { S.patient = $('#pname')?.value.trim() || S.patient; await loadImages(t.files); t.value = ''; }
   if (t.id === 'findInput') {
     const files = [...t.files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|bmp|webp)$/i.test(f.name)); t.value = '';
