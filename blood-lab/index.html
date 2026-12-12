@@ -176,7 +176,7 @@ const isMalaria = labels => labels.length === 2 && labels.some(l => malKey(l) ==
 let records = store.get('blood.records', []);
 let S = null;      // current test session
 let selPatient = null, confirmDel = null;
-const newSession = () => ({ patient: '', items: [], stage: 'setup', idx: 0, t0: 0, sec: {}, result: null });
+const newSession = () => ({ sel: -1, box: store.get('blood.boxSize', 30), patient: '', items: [], stage: 'setup', idx: 0, t0: 0, sec: {}, result: null });
 S = newSession();
 
 // ---------- helpers ----------
@@ -218,10 +218,14 @@ function viewTest() {
     return `<section class="card counter">
       <div class="meta"><span>${S.idx + 1} / ${S.items.length}</span><span id="clock">0초</span></div>
       <div class="progress" style="width:100%"><i style="width:${S.idx / S.items.length * 100}%"></i></div>
-      <img src="${it.url}" alt="${S.idx + 1}번째 세포 사진">
-      <h3>이 세포는 무엇일까요?</h3>
+      ${it.boxes ? `<canvas id="countCanvas" style="width:min(100%,420px);border-radius:16px;border:3px solid var(--line);cursor:crosshair;touch-action:manipulation" role="img" aria-label="${S.idx + 1}번째 사진. 누른 백혈구마다 상자와 이름표가 있어요"></canvas>
+      <p class="muted">사진 속 백혈구를 하나씩 눌러 상자를 만들고, 아래에서 종류를 골라요. 상자를 다시 누르면 고칠 수 있어요.</p>
+      <div class="field" style="width:100%"><label for="boxSize">상자 크기(백혈구 하나에 맞춰요): <span id="bsv">${S.box}%</span></label><input type="range" id="boxSize" min="10" max="60" value="${S.box}"></div>`
+      : `<img src="${it.url}" alt="${S.idx + 1}번째 세포 사진">`}
+      <h3>${!it.boxes ? '이 세포는 무엇일까요?' : S.sel >= 0 ? `${S.sel + 1}번 상자는 무엇일까요?` : '백혈구를 눌러 상자를 만드세요'}</h3>
       <div class="keys">${TYPES.slice(0, 5).map(t => `<button type="button" data-mark="${t.k}">${t.name}<small>${t.k === 'neu' ? '핵이 여러 마디' : t.k === 'lym' ? '핵이 세포를 꽉 채움' : t.k === 'mon' ? '가장 크고 콩팥 모양 핵' : t.k === 'eos' ? '붉은 알갱이' : '진한 보라 알갱이'}</small></button>`).join('')}<button type="button" data-mark="etc">모르겠음<small>기타</small></button></div>
-      <div class="row"><button class="btn" type="button" id="undo" ${S.idx ? '' : 'disabled'}>하나 되돌리기</button><button class="btn" type="button" id="cancel">그만두기</button></div>
+      <div class="row">${it.boxes ? `<button class="btn solid" type="button" id="boxDone">이 사진 다 셌어요</button><button class="btn danger" type="button" id="boxDel" ${S.sel >= 0 ? '' : 'disabled'}>이 상자 지우기</button><button class="btn" type="button" id="single">한 개만 있어요</button>` : '<button class="btn" type="button" id="multi">백혈구가 2개 이상이에요</button>'}</div>
+      <div class="row"><button class="btn" type="button" id="undo" ${S.idx ? '' : 'disabled'}>사진 하나 되돌리기</button><button class="btn" type="button" id="cancel">그만두기</button></div>
     </section>`;
   }
   if (S.stage === 'running') return `<section class="card"><h2>AI가 세는 중…</h2><div class="progress"><i id="aiBar" style="width:0%"></i></div><p class="muted" id="aiTxt">0 / ${S.items.length}</p></section>`;
@@ -247,7 +251,7 @@ function resultHTML(r, live) {
   const highs = TYPES.filter(t => flagOf(t, pct(main, t.k)) === 'high');
   const lows = TYPES.filter(t => flagOf(t, pct(main, t.k)) === 'low');
   const others = (main.erb || 0) + (main.plt || 0) + (main.etc || 0);
-  const wrongs = live && hasH && hasA ? S.items.filter(it => it.human !== it.ai) : [];
+  const wrongs = live && hasH && hasA ? unitsOf(S.items).filter(it => it.human !== it.ai) : [];
   return `<section class="card">
     <div class="row" style="justify-content:space-between"><h2>${r.example ? '<span class="ex">예시</span>' : ''}${esc(r.patient)}</h2><span class="muted">${esc(r.date)}</span></div>
     ${r.example ? '<p class="note">이런 모양으로 결과가 나와요. 위에서 환자 사진을 올리면 직접 검사할 수 있어요.</p>' : ''}
@@ -358,6 +362,7 @@ function viewHelp() {
 function render() {
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   $('#view').innerHTML = `<div class="wrap" style="padding:0">${{ test: viewTest, find: viewFind, records: viewRecords, model: viewModel, help: viewHelp }[tab]()}</div>`;
+  if (tab === 'test' && S.stage === 'count') { drawCounter(); const cv = $('#countCanvas'); if (cv) cv.addEventListener('click', countClick); }
   if (tab === 'find') { drawFinder(); const cv = $('#findCanvas'); if (cv) cv.addEventListener('click', finderClick); }
 }
 
@@ -376,22 +381,62 @@ async function runAI() {
   S.stage = 'running'; render();
   const t0 = performance.now();
   for (let i = 0; i < S.items.length; i++) {
-    const p = await model.predict(S.items[i].img);
-    let best = p[0]; for (const q of p) if (q.probability > best.probability) best = q;
-    S.items[i].ai = keyOf(best.className); S.items[i].aiP = best.probability;
+    const it = S.items[i];
+    for (const u of it.boxes || [it]) {
+      const p = await model.predict(it.boxes ? aiCrop(it.img, u) : it.img);
+      let best = p[0]; for (const q of p) if (q.probability > best.probability) best = q;
+      u.ai = keyOf(best.className); u.aiP = best.probability;
+    }
     if (i % 5 === 4 || i === S.items.length - 1) { const b = $('#aiBar'), t = $('#aiTxt'); if (b) b.style.width = ((i + 1) / S.items.length * 100) + '%'; if (t) t.textContent = `${i + 1} / ${S.items.length}`; await new Promise(r => setTimeout(r)); }
   }
   S.sec.ai = (performance.now() - t0) / 1000;
   finish();
 }
 function finish() {
-  const hasH = S.items.some(it => it.human), hasA = S.items.some(it => it.ai);
-  const r = { id: 'r' + Date.now().toString(36), patient: S.patient || '이름 없는 환자', date: now(), n: S.items.length,
-    ai: hasA ? countKeys(S.items, 'ai') : null, human: hasH ? countKeys(S.items, 'human') : null, agree: null, sec: { ...S.sec } };
-  if (hasH && hasA) r.agree = { same: S.items.filter(it => it.human === it.ai).length, total: S.items.length };
+  const U = unitsOf(S.items), hasH = U.some(it => it.human), hasA = U.some(it => it.ai);
+  const r = { id: 'r' + Date.now().toString(36), patient: S.patient || '이름 없는 환자', date: now(), n: U.length,
+    ai: hasA ? countKeys(U, 'ai') : null, human: hasH ? countKeys(U, 'human') : null, agree: null, sec: { ...S.sec } };
+  if (hasH && hasA) r.agree = { same: U.filter(it => it.human === it.ai).length, total: U.length };
   records.push(r);
   if (!store.set('blood.records', records)) toast('기록을 저장하지 못했어요.');
   S.result = r; S.stage = 'done'; render(); window.scrollTo(0, 0);
+}
+
+// ---------- several white blood cells in one counting photo ----------
+const unitsOf = items => items.flatMap(it => it.boxes ? it.boxes.map(b => ({ ...b, url: b.thumb })) : [it]);
+// the model learned from photos that show one cell with its neighbours around it, so give it about 3x the cell
+function aiCrop(img, b) {
+  const W = img.naturalWidth, H = img.naturalHeight, s = Math.min(b.s * 3, W, H);
+  return cropCanvas(img, { x: Math.min(Math.max(b.x, s / 2), W - s / 2), y: Math.min(Math.max(b.y, s / 2), H - s / 2), s });
+}
+const boxThumb = (img, b) => cropCanvas(img, { x: b.x, y: b.y, s: b.s * 1.4 }, 120).toDataURL('image/jpeg', 0.8);
+function nextPhoto() {
+  S.idx++; S.sel = -1;
+  if (S.idx >= S.items.length) { clearInterval(clockT); S.sec.human = (performance.now() - S.t0) / 1000; return model ? runAI() : finish(); }
+  render();
+}
+function drawCounter() {
+  const cv = $('#countCanvas'), it = S.items[S.idx]; if (!cv || !it?.boxes) return;
+  const W = it.img.naturalWidth, H = it.img.naturalHeight, sc = Math.min(1, 900 / Math.max(W, H));
+  cv.width = Math.round(W * sc); cv.height = Math.round(H * sc);
+  const c = cv.getContext('2d'); c.drawImage(it.img, 0, 0, cv.width, cv.height);
+  const lw = Math.max(2, cv.width / 150), fs = Math.max(12, Math.round(cv.width / 18));
+  c.font = `${fs}px Jua, sans-serif`; c.textBaseline = 'top';
+  it.boxes.forEach((b, k) => {
+    const x = (b.x - b.s / 2) * sc, y = (b.y - b.s / 2) * sc, s = b.s * sc, col = b.human ? COLORS[b.human] : '#666';
+    c.lineWidth = k === S.sel ? lw * 2 : lw; c.strokeStyle = col; c.setLineDash(b.human ? [] : [lw * 3, lw * 2]); c.strokeRect(x, y, s, s); c.setLineDash([]);
+    const txt = `${k + 1} ${b.human ? byK[b.human].name : '?'}`, tw = c.measureText(txt).width + fs * 0.6;
+    c.fillStyle = col; c.fillRect(x, Math.max(0, y - fs * 1.35), tw, fs * 1.35);
+    c.fillStyle = '#fff'; c.fillText(txt, x + fs * 0.3, Math.max(0, y - fs * 1.35) + fs * 0.15);
+  });
+}
+function countClick(ev) {
+  const it = S.items[S.idx], cv = ev.currentTarget, rect = cv.getBoundingClientRect(), sc = cv.width / it.img.naturalWidth;
+  const x = (ev.clientX - rect.left) / rect.width * cv.width / sc, y = (ev.clientY - rect.top) / rect.height * cv.height / sc;
+  const hit = it.boxes.findIndex(b => Math.abs(x - b.x) <= b.s / 2 && Math.abs(y - b.y) <= b.s / 2);
+  if (hit >= 0) { S.sel = hit; return render(); }
+  const b = { x, y, s: S.box / 100 * Math.min(it.img.naturalWidth, it.img.naturalHeight), human: null };
+  b.thumb = boxThumb(it.img, b); it.boxes.push(b); S.sel = it.boxes.length - 1; render();
 }
 
 // ---------- cell finder: one photo, many white blood cells ----------
@@ -574,9 +619,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.tab) { if (S.stage === 'count' || S.stage === 'running') return toast('세는 중에는 다른 화면으로 갈 수 없어요.'); tab = b.dataset.tab; confirmDel = null; return render(); }
   if (b.dataset.mark) {
-    S.items[S.idx].human = b.dataset.mark; S.idx++;
-    if (S.idx >= S.items.length) { clearInterval(clockT); S.sec.human = (performance.now() - S.t0) / 1000; return model ? runAI() : finish(); }
-    return render();
+    const it = S.items[S.idx];
+    if (it.boxes) { const bx = it.boxes[S.sel]; if (!bx) return toast('사진에서 백혈구를 먼저 눌러 주세요.'); bx.human = b.dataset.mark; S.sel = -1; return render(); }
+    it.human = b.dataset.mark; return nextPhoto();
   }
   if (b.dataset.relabel) { const bx = F.boxes[F.sel]; if (bx) bx.label = b.dataset.relabel; return render(); }
   if (b.dataset.patient) { selPatient = b.dataset.patient; tab = 'records'; confirmDel = null; return render(); }
@@ -586,9 +631,13 @@ document.addEventListener('click', e => {
   switch (b.id) {
     case 'pickImgs': return $('#imgInput').click();
     case 'pickDir': return $('#dirInput').click();
-    case 'startHuman': S.patient = $('#pname').value.trim(); S.stage = 'count'; S.idx = 0; S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; S.t0 = performance.now(); render(); return startClock();
-    case 'startAI': S.patient = $('#pname').value.trim(); S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; return runAI();
-    case 'undo': if (S.idx) { S.idx--; S.items[S.idx].human = null; } return render();
+    case 'startHuman': S.patient = $('#pname').value.trim(); S.stage = 'count'; S.idx = 0; S.sel = -1; S.items.forEach(it => { it.human = null; it.ai = null; it.boxes = null; }); S.sec = {}; S.t0 = performance.now(); render(); return startClock();
+    case 'startAI': S.patient = $('#pname').value.trim(); S.items.forEach(it => { it.human = null; it.ai = null; it.boxes = null; }); S.sec = {}; return runAI();
+    case 'undo': if (S.idx) { S.idx--; S.sel = -1; S.items[S.idx].human = null; S.items[S.idx].boxes = null; } return render();
+    case 'multi': { const it = S.items[S.idx]; it.human = null; it.boxes = []; S.sel = -1; return render(); }
+    case 'single': S.items[S.idx].boxes = null; S.sel = -1; return render();
+    case 'boxDel': S.items[S.idx].boxes.splice(S.sel, 1); S.sel = -1; return render();
+    case 'boxDone': { const bs = S.items[S.idx].boxes; if (!bs.length) return toast('백혈구를 하나 이상 눌러 주세요.'); if (bs.some(x => !x.human)) return toast('이름표가 없는 상자가 있어요.'); return nextPhoto(); }
     case 'cancel': clearInterval(clockT); S.stage = 'setup'; return render();
     case 'newTest': { const keep = S.patient; S.items.forEach(it => URL.revokeObjectURL(it.url)); S = newSession(); S.patient = keep; return render(); }
     case 'delNo': confirmDel = null; return render();
@@ -622,6 +671,7 @@ document.addEventListener('change', async e => {
     F.i = 0; F.boxes = []; return findCells();
   }
   if (t.id === 'malInput') { const fl = [...t.files]; t.value = ''; if (mModel) await checkMalaria(fl); return; }
+  if (t.id === 'boxSize') { S.box = +t.value; store.set('blood.boxSize', S.box); const it = S.items[S.idx], bx = it?.boxes?.[S.sel]; if (bx) { bx.s = S.box / 100 * Math.min(it.img.naturalWidth, it.img.naturalHeight); bx.thumb = boxThumb(it.img, bx); } return render(); }
   if (t.id === 'cellSize') { F.size = +t.value; store.set('blood.cellSize', F.size); return findCells(); }
   if (t.id === 'sens') { F.sens = +t.value; return findCells(); }
   if (t.id === 'modelInput') {
@@ -631,6 +681,7 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'boxSize') $('#bsv').textContent = e.target.value + '%';
   if (e.target.id === 'cellSize') $('#csv').textContent = e.target.value + '%';
 });
 document.addEventListener('keydown', e => {
