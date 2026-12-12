@@ -20,5 +20,11 @@
     "name": "모의 방형구 조사",
     "subject": "생명과학",
     "url": "https://kwker0406.github.io/class-games/quadrat/"
+  },
+  {
+    "id": "blood-lab",
+    "name": "AI 혈액검사실",
+    "subject": "생명과학",
+    "url": "https://kwker0406.github.io/class-games/blood-lab/"
   }
 ]

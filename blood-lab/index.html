@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI 혈액검사실</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap">
+<style>
+/* Layout: one column lab notebook on a pale rose page; sticky tab bar; results as a differential-count sheet with normal-range bands. Single warm light look by design. */
+:root {
+  color-scheme: light;
+  --page: #fdf3f1;
+  --paper: #ffffff;
+  --cream: #fff7f3;
+  --rose: #e2626b;
+  --rose-soft: #fbdcdc;
+  --wine: #8e3340;
+  --ink: #5a2f33;
+  --ink-soft: #a07a7c;
+  --line: #f0d9d6;
+  --ok: #3f9273;
+  --ok-soft: #dff1e8;
+  --high: #d2493f;
+  --low: #3f73ad;
+  --low-soft: #e1ecf8;
+  --band: rgba(63,146,115,.18);
+  --f-display: "Jua", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --f-body: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+* , *::before, *::after { box-sizing: border-box; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--page); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-top: env(safe-area-inset-top, 0px); padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--page); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--rose); outline-offset: 2px; }
+.wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
+header.top { display: flex; align-items: center; gap: 12px; padding-top: 18px; }
+.drop { width: 42px; height: 42px; flex: none; background: var(--rose); border-radius: 50% 0 50% 50%; transform: rotate(-45deg); box-shadow: inset -5px -5px 0 rgba(0,0,0,.08); position: relative; }
+.drop::after { content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.7); top: 10px; left: 21px; }
+header h1 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 1.8rem; color: var(--wine); line-height: 1.1; }
+header p { margin: 0; font-size: .85rem; color: var(--ink-soft); }
+nav.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; background: var(--rose-soft); padding: 4px; border-radius: 999px; }
+nav.tabs button { border: 0; background: transparent; border-radius: 999px; padding: 7px 2px; font-family: var(--f-display); color: var(--wine); cursor: pointer; font-size: .92rem; white-space: nowrap; }
+nav.tabs button[aria-selected="true"] { background: var(--paper); box-shadow: 0 2px 0 var(--line); }
+.card { background: var(--paper); border-radius: 22px; padding: 16px; border: 2px solid var(--line); display: grid; gap: 12px; min-width: 0; }
+h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 1.3rem; color: var(--wine); }
+h3 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 1.08rem; color: var(--ink); }
+.muted { color: var(--ink-soft); font-size: .86rem; margin: 0; }
+.note { background: var(--cream); border-radius: 14px; padding: 9px 12px; font-size: .88rem; margin: 0; }
+.note.warn { background: var(--rose-soft); }
+.note b { color: var(--wine); }
+.ex { display: inline-block; font-family: var(--f-display); font-size: .78rem; background: var(--wine); color: var(--paper); border-radius: 999px; padding: 0 9px; margin-right: 4px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.field { display: grid; gap: 4px; flex: 1; min-width: 140px; }
+.field label { font-family: var(--f-display); font-size: .85rem; color: var(--ink-soft); }
+input[type=text], select { width: 100%; background: var(--paper); border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+input[type=text]:focus, select:focus { border-color: var(--rose); outline: none; }
+.btn { border: 2px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 7px 16px; cursor: pointer; font-family: var(--f-display); font-size: .95rem; box-shadow: 0 2px 0 var(--line); }
+.btn.solid { background: var(--rose); border-color: var(--rose); color: var(--paper); box-shadow: 0 2px 0 var(--wine); }
+.btn:active { transform: translateY(2px); box-shadow: none; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.danger { color: var(--high); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.thumbs figure { margin: 0; position: relative; }
+.thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; border: 2px solid var(--line); }
+.thumbs figcaption { font-size: .66rem; line-height: 1.25; text-align: center; color: var(--ink-soft); }
+.thumbs .bad img { border-color: var(--high); }
+.progress { height: 12px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--rose); border-radius: 999px; transition: width .2s; }
+
+/* manual counter */
+.counter { display: grid; gap: 10px; justify-items: center; }
+.counter img { width: min(100%, 300px); aspect-ratio: 1; object-fit: cover; border-radius: 22px; border: 3px solid var(--line); }
+.counter .meta { display: flex; justify-content: space-between; width: 100%; font-family: var(--f-display); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.keys button { border: 0; border-radius: 16px; padding: 12px 4px; background: var(--cream); font-family: var(--f-display); font-size: 1.02rem; color: var(--ink); cursor: pointer; box-shadow: 0 3px 0 var(--line); }
+.keys button:active { transform: translateY(2px); box-shadow: none; }
+.keys button small { display: block; font-family: var(--f-body); font-size: .72rem; color: var(--ink-soft); }
+
+/* result sheet */
+.sheet-wrap { overflow-x: auto; }
+table.sheet { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.sheet th, .sheet td { padding: 6px 6px; border-bottom: 1px dashed var(--line); text-align: right; white-space: nowrap; }
+.sheet th:first-child, .sheet td:first-child { text-align: left; }
+.sheet th { font-family: var(--f-display); font-weight: 400; color: var(--ink-soft); }
+.flag { font-family: var(--f-display); font-size: .8rem; border-radius: 999px; padding: 1px 9px; }
+.flag.ok { background: var(--ok-soft); color: var(--ok); }
+.flag.high { background: var(--rose-soft); color: var(--high); }
+.flag.low { background: var(--low-soft); color: var(--low); }
+.chart { display: grid; gap: 8px; }
+.cbar { display: grid; grid-template-columns: 4.6em 1fr 3em; gap: 8px; align-items: center; font-size: .86rem; }
+.cbar .nm { font-family: var(--f-display); }
+.cbar .track { position: relative; height: 18px; background: var(--cream); border-radius: 6px; overflow: hidden; }
+.cbar .band { position: absolute; top: 0; bottom: 0; background: var(--band); border-left: 2px solid var(--ok); border-right: 2px solid var(--ok); }
+.cbar .val { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 0 5px 5px 0; background: var(--rose); }
+.cbar .val.b { top: 10px; bottom: 2px; background: var(--wine); opacity: .55; }
+.cbar .val.a2 { bottom: 10px; }
+.cbar .pct { text-align: right; font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .78rem; color: var(--ink-soft); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.stat { background: var(--cream); border-radius: 16px; padding: 10px 12px; }
+.stat b { display: block; font-family: var(--f-display); font-weight: 400; font-size: 1.35rem; color: var(--wine); font-variant-numeric: tabular-nums; }
+.stat span { font-size: .8rem; color: var(--ink-soft); }
+.hint { border-left: 4px solid var(--rose); padding: 4px 10px; margin: 0; font-size: .9rem; }
+.rec { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; border: 2px solid var(--line); border-radius: 16px; padding: 8px 12px; }
+.rec b { font-family: var(--f-display); font-weight: 400; }
+ol.steps { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: .92rem; }
+input[type=range] { width: 100%; accent-color: var(--rose); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--wine); color: var(--paper); border-radius: 999px; padding: 8px 16px; font-family: var(--f-display); max-width: calc(100% - 32px); box-shadow: 0 6px 16px rgba(90,47,51,.3); }
+@media (prefers-reduced-motion: reduce) { .progress i { transition: none; } }
+</style>
+</head><body>
+
+<div class="wrap">
+  <header class="top"><span class="drop" aria-hidden="true"></span><div><h1>AI 혈액검사실</h1><p>백혈구를 세어 질병의 단서를 찾아요</p></div></header>
+  <nav class="tabs" role="tablist" aria-label="화면">
+    <button type="button" role="tab" data-tab="test">검사</button>
+    <button type="button" role="tab" data-tab="find">세포찾기</button>
+    <button type="button" role="tab" data-tab="records">기록</button>
+    <button type="button" role="tab" data-tab="model">모델</button>
+    <button type="button" role="tab" data-tab="help">도움말</button>
+  </nav>
+  <main id="view" aria-live="polite"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="imgInput" accept="image/*" multiple class="visually-hidden" aria-label="혈액 사진 고르기">
+<input type="file" id="dirInput" webkitdirectory multiple class="visually-hidden" aria-label="혈액 사진 폴더 고르기">
+<input type="file" id="findInput" accept="image/*" multiple class="visually-hidden" aria-label="현미경 사진 고르기">
+<input type="file" id="malInput" accept="image/*" multiple class="visually-hidden" aria-label="적혈구 사진 고르기">
+<input type="file" id="modelInput" accept=".zip,.json,.bin,application/zip,application/json" multiple class="visually-hidden" aria-label="티처블 머신 모델 파일 고르기">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+const now = () => new Date().toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' });
+const fmtSec = s => s >= 60 ? `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초` : `${s.toFixed(s < 10 ? 1 : 0)}초`;
+
+// Normal ranges and "can increase in" lists: MedlinePlus, Blood differential test (medlineplus.gov/ency/article/003657.htm)
+const TYPES = [
+  { k: 'neu', name: '호중구', lo: 40, hi: 60, up: '급성 감염(세균 감염 등), 염증, 심한 스트레스', rx: /neut|호중|^ne$|sne|bne/i },
+  { k: 'lym', name: '림프구', lo: 20, hi: 40, up: '바이러스 감염(볼거리, 홍역 등), 결핵', rx: /lymph|림프|^ly$/i },
+  { k: 'mon', name: '단핵구', lo: 2, hi: 8, up: '만성 염증, 기생충 감염, 결핵', rx: /mono|단핵|^mo$/i },
+  { k: 'eos', name: '호산구', lo: 1, hi: 4, up: '알레르기 반응, 기생충 감염', rx: /eosin|호산|^eo$/i },
+  { k: 'bas', name: '호염기구', lo: 0.5, hi: 1, up: '알레르기 반응, 수두', rx: /baso|호염|^ba$/i, noLow: true },
+  { k: 'ig', name: '미성숙 과립구', lo: null, hi: null, up: '', rx: /immature|미성숙|^ig$/i }
+];
+const OTHER = [{ k: 'erb', name: '적아구', rx: /erythro|적아|^erb$/i }, { k: 'plt', name: '혈소판', rx: /platelet|thromb|혈소판|^plt$/i }];
+const ALL = [...TYPES, ...OTHER, { k: 'etc', name: '기타' }];
+const byK = Object.fromEntries(ALL.map(t => [t.k, t]));
+const keyOf = label => (ALL.find(t => t.rx && t.rx.test(String(label).trim())) || { k: 'etc' }).k;
+
+const EXAMPLE = [
+  { id: 'ex1', example: true, patient: '예시 환자 A', phase: '치료 전', date: '예시', n: 100, ai: { neu: 76, lym: 15, mon: 5, eos: 3, bas: 1 }, human: { neu: 78, lym: 14, mon: 5, eos: 2, bas: 1 }, agree: { same: 91, total: 100 }, sec: { human: 412, ai: 3.8 } },
+  { id: 'ex2', example: true, patient: '예시 환자 A', phase: '치료 후', date: '예시', n: 100, ai: { neu: 56, lym: 32, mon: 7, eos: 4, bas: 1 }, human: null, agree: null, sec: { ai: 3.6 } }
+];
+
+let model = null, mModel = null, tab = 'test';
+const M = { items: [], busy: false };   // malaria check: one cropped red-cell photo per item
+// a malaria model has exactly two classes: infected and uninfected (check 'uninfected' before 'infected')
+function malKey(l) { l = String(l).trim(); if (/정상|uninf|normal|healthy|건강/i.test(l)) return 'ok'; if (/감염|infect|parasit|말라리아|malaria/i.test(l)) return 'inf'; return null; }
+const isMalaria = labels => labels.length === 2 && labels.some(l => malKey(l) === 'inf') && labels.some(l => malKey(l) === 'ok');
+let records = store.get('blood.records', []);
+let S = null;      // current test session
+let selPatient = null, confirmDel = null;
+const newSession = () => ({ patient: '', phase: '치료 전', items: [], stage: 'setup', idx: 0, t0: 0, sec: {}, result: null });
+S = newSession();
+
+// ---------- helpers ----------
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+function wbcTotal(c) { return TYPES.reduce((s, t) => s + (c?.[t.k] || 0), 0); }
+function pct(c, k) { const n = wbcTotal(c); return n ? (c[k] || 0) / n * 100 : 0; }
+function flagOf(t, p) {
+  if (t.lo == null) return null;
+  if (p > t.hi) return 'high';
+  if (p < t.lo && !t.noLow) return 'low';
+  return 'ok';
+}
+const flagHTML = f => f ? `<span class="flag ${f}">${{ ok: '정상', high: '높음', low: '낮음' }[f]}</span>` : '<span class="muted">-</span>';
+function countKeys(items, field) { const c = {}; for (const it of items) if (it[field]) c[it[field]] = (c[it[field]] || 0) + 1; return c; }
+
+// ---------- views ----------
+function viewTest() {
+  if (S.stage === 'setup') {
+    const names = [...new Set(records.map(r => r.patient))];
+    return `<section class="card">
+      <h2>1. 누구의 혈액인가요?</h2>
+      <div class="row">
+        <div class="field"><label for="pname">환자 이름</label><input type="text" id="pname" list="plist" maxlength="20" placeholder="예: 환자 A" value="${esc(S.patient)}"><datalist id="plist">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+        <div class="field" style="max-width:160px"><label for="phase">검사 시점</label><select id="phase">${['치료 전', '치료 후', '한 번만'].map(p => `<option ${p === S.phase ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+      </div>
+      <h2>2. 혈액 사진을 올려 주세요</h2>
+      <p class="muted">환자 폴더 안의 백혈구 사진을 모두 고르세요. 보통 100개를 세요.</p>
+      <div class="row"><button class="btn solid" type="button" id="pickImgs">사진 고르기</button><button class="btn" type="button" id="pickDir">폴더째 고르기</button></div>
+      ${S.items.length ? `<p class="note">사진 <b>${S.items.length}장</b>을 골랐어요.</p>
+      <div class="thumbs">${S.items.slice(0, 24).map(it => `<figure><img src="${it.url}" alt=""></figure>`).join('')}${S.items.length > 24 ? `<figure><figcaption>외 ${S.items.length - 24}장</figcaption></figure>` : ''}</div>
+      <h2>3. 어떻게 셀까요?</h2>
+      <div class="row"><button class="btn solid" type="button" id="startHuman">내가 먼저 세기</button><button class="btn" type="button" id="startAI" ${model ? '' : 'disabled'}>AI에게 바로 맡기기</button></div>
+      ${model ? '<p class="muted">내가 먼저 세면, 끝난 뒤 AI도 같은 사진을 세어 정확도와 속도를 비교해 줘요.</p>' : '<p class="note">AI 모델이 없어서 지금은 <b>사람만</b> 셀 수 있어요. [모델]에서 모델을 불러오면 AI와 비교할 수 있어요.</p>'}` : ''}
+    </section>
+    ${S.items.length ? '' : exampleResult()}`;
+  }
+  if (S.stage === 'count') {
+    const it = S.items[S.idx];
+    return `<section class="card counter">
+      <div class="meta"><span>${S.idx + 1} / ${S.items.length}</span><span id="clock">0초</span></div>
+      <div class="progress" style="width:100%"><i style="width:${S.idx / S.items.length * 100}%"></i></div>
+      <img src="${it.url}" alt="${S.idx + 1}번째 세포 사진">
+      <h3>이 세포는 무엇일까요?</h3>
+      <div class="keys">${TYPES.slice(0, 5).map(t => `<button type="button" data-mark="${t.k}">${t.name}<small>${t.k === 'neu' ? '핵이 여러 마디' : t.k === 'lym' ? '핵이 세포를 꽉 채움' : t.k === 'mon' ? '가장 크고 콩팥 모양 핵' : t.k === 'eos' ? '붉은 알갱이' : '진한 보라 알갱이'}</small></button>`).join('')}<button type="button" data-mark="etc">모르겠음<small>기타</small></button></div>
+      <div class="row"><button class="btn" type="button" id="undo" ${S.idx ? '' : 'disabled'}>하나 되돌리기</button><button class="btn" type="button" id="cancel">그만두기</button></div>
+    </section>`;
+  }
+  if (S.stage === 'running') return `<section class="card"><h2>AI가 세는 중…</h2><div class="progress"><i id="aiBar" style="width:0%"></i></div><p class="muted" id="aiTxt">0 / ${S.items.length}</p></section>`;
+  if (S.stage === 'done') return resultHTML(S.result, true);
+  return '';
+}
+function exampleResult() { return resultHTML(EXAMPLE[0], false); }
+
+function resultHTML(r, live) {
+  const hasH = !!r.human, hasA = !!r.ai;
+  const main = hasA ? r.ai : r.human;
+  const rows = TYPES.map(t => {
+    const pa = hasA ? pct(r.ai, t.k) : null, ph = hasH ? pct(r.human, t.k) : null, p = hasA ? pa : ph;
+    if (t.k === 'ig' && !(r.ai?.ig || r.human?.ig)) return '';
+    return `<tr><td>${t.name}</td><td>${t.lo == null ? '드묾' : `${t.lo}~${t.hi}%`}</td>${hasH ? `<td>${ph.toFixed(0)}%</td>` : ''}${hasA ? `<td>${pa.toFixed(0)}%</td>` : ''}<td>${flagHTML(flagOf(t, p))}</td></tr>`;
+  }).join('');
+  const bars = TYPES.filter(t => t.lo != null).map(t => {
+    const scale = v => Math.min(100, v / 80 * 100); // axis 0~80%
+    const pa = hasA ? pct(r.ai, t.k) : null, ph = hasH ? pct(r.human, t.k) : null;
+    return `<div class="cbar"><span class="nm">${t.name}</span><span class="track"><span class="band" style="left:${scale(t.lo)}%;width:${Math.max(1, scale(t.hi) - scale(t.lo))}%"></span>
+      ${hasA ? `<span class="val ${hasH ? 'a2' : ''}" style="width:${scale(pa)}%"></span>` : ''}${hasH ? `<span class="val b" style="width:${scale(ph)}%;${hasA ? '' : 'top:4px'}"></span>` : ''}</span><span class="pct">${(hasA ? pa : ph).toFixed(0)}%</span></div>`;
+  }).join('');
+  const highs = TYPES.filter(t => flagOf(t, pct(main, t.k)) === 'high');
+  const lows = TYPES.filter(t => flagOf(t, pct(main, t.k)) === 'low');
+  const others = (main.erb || 0) + (main.plt || 0) + (main.etc || 0);
+  const wrongs = live && hasH && hasA ? S.items.filter(it => it.human !== it.ai) : [];
+  return `<section class="card">
+    <div class="row" style="justify-content:space-between"><h2>${r.example ? '<span class="ex">예시</span>' : ''}${esc(r.patient)} · ${esc(r.phase)}</h2><span class="muted">${esc(r.date)}</span></div>
+    ${r.example ? '<p class="note">이런 모양으로 결과가 나와요. 위에서 환자 사진을 올리면 직접 검사할 수 있어요.</p>' : ''}
+    <div class="stats">
+      <div class="stat"><b>${wbcTotal(main)}개</b><span>센 백혈구${others ? ` (그 밖의 세포 ${others}개)` : ''}</span></div>
+      ${r.agree ? `<div class="stat"><b>${Math.round(r.agree.same / r.agree.total * 100)}%</b><span>사람과 AI가 같은 판단 (${r.agree.same}/${r.agree.total})</span></div>` : ''}
+      ${r.sec?.human ? `<div class="stat"><b>${fmtSec(r.sec.human)}</b><span>사람이 걸린 시간</span></div>` : ''}
+      ${r.sec?.ai ? `<div class="stat"><b>${fmtSec(r.sec.ai)}</b><span>AI가 걸린 시간</span></div>` : ''}
+    </div>
+    <div class="sheet-wrap"><table class="sheet"><thead><tr><th>종류</th><th>정상 범위</th>${hasH ? '<th>사람</th>' : ''}${hasA ? '<th>AI</th>' : ''}<th>판정</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="chart" aria-label="백혈구 비율 그래프">${bars}</div>
+    <div class="legend"><span><i style="background:var(--band);border:1px solid var(--ok)"></i>정상 범위</span>${hasA ? '<span><i style="background:var(--rose)"></i>AI</span>' : ''}${hasH ? '<span><i style="background:var(--wine);opacity:.55"></i>사람</span>' : ''}<span>눈금 0~80%</span></div>
+    <h3>해석 도우미</h3>
+    ${highs.map(t => `<p class="hint"><b>${t.name}</b>가 정상보다 많아요. 이런 경우에 늘어날 수 있어요: ${t.up}.</p>`).join('')}
+    ${lows.map(t => `<p class="hint"><b>${t.name}</b>가 정상보다 적어요. 다른 세포가 많아져서 비율이 줄었을 수도 있어요.</p>`).join('')}
+    ${highs.length || lows.length ? '' : '<p class="hint">정상 범위를 벗어난 백혈구가 없어요.</p>'}
+    ${(main.ig || 0) > 0 ? '<p class="hint"><b>미성숙 과립구</b>가 보여요. 평소 혈액에서는 드문 세포라서 더 살펴볼 필요가 있어요.</p>' : ''}
+    <p class="note warn"><b>주의</b> 백혈구 비율만으로 병을 정할 수는 없어요. 실제 진단은 의사가 증상과 여러 검사를 함께 보고 해요. 같은 결과도 원인이 여러 가지일 수 있어요.</p>
+    <p class="muted">세포 100개를 세면 1개가 1%예요. 그래서 수가 적은 호염기구는 0개만 나와도 정상일 수 있어요.</p>
+    ${wrongs.length ? `<h3>사람과 AI의 판단이 다른 세포 ${wrongs.length}개</h3><div class="thumbs">${wrongs.slice(0, 30).map(it => `<figure class="bad"><img src="${it.url}" alt=""><figcaption>사람 ${byK[it.human].name}<br>AI ${byK[it.ai].name}</figcaption></figure>`).join('')}</div>` : ''}
+    ${live ? `<div class="row"><button class="btn solid" type="button" id="newTest">다음 검사하기</button>${records.some(x => x.patient === r.patient && x.id !== r.id) ? `<button class="btn" type="button" data-compare="${esc(r.patient)}">치료 전후 비교</button>` : ''}</div>` : ''}
+  </section>`;
+}
+
+function viewRecords() {
+  const list = records.length ? records : EXAMPLE;
+  const patients = [...new Set(list.map(r => r.patient))];
+  if (!selPatient || !patients.includes(selPatient)) selPatient = patients[0];
+  const mine = list.filter(r => r.patient === selPatient);
+  const before = mine.find(r => r.phase === '치료 전'), after = [...mine].reverse().find(r => r.phase === '치료 후');
+  return `<section class="card">
+    <h2>${records.length ? '검사 기록' : '<span class="ex">예시</span>검사 기록'}</h2>
+    ${records.length ? '' : '<p class="note">아직 저장된 검사가 없어서 예시를 보여 줘요.</p>'}
+    <div class="field"><label for="psel">환자</label><select id="psel">${patients.map(p => `<option ${p === selPatient ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
+    <div style="display:grid;gap:8px">${mine.map(r => `<div class="rec"><div><b>${esc(r.phase)}</b> <span class="muted">${esc(r.date)} · 백혈구 ${wbcTotal(r.ai || r.human)}개 · ${r.ai ? 'AI' : '사람'}${r.human && r.ai ? '+사람' : ''}</span></div>
+      <div class="row">${r.example ? '' : (confirmDel === r.id ? `<button class="btn danger" type="button" data-delyes="${r.id}">지우기</button><button class="btn" type="button" id="delNo">취소</button>` : `<button class="btn" type="button" data-show="${r.id}">보기</button><button class="btn danger" type="button" data-del="${r.id}">삭제</button>`)}</div></div>`).join('')}</div>
+  </section>
+  ${before && after ? compareHTML(before, after) : `<section class="card"><h2>치료 전후 비교</h2><p class="muted">같은 환자의 '치료 전'과 '치료 후' 검사가 모두 있어야 비교할 수 있어요.</p></section>`}
+  <div id="detail"></div>`;
+}
+function compareHTML(a, b) {
+  const ca = a.ai || a.human, cb = b.ai || b.human;
+  const lines = [];
+  const bars = TYPES.filter(t => t.lo != null).map(t => {
+    const pa = pct(ca, t.k), pb = pct(cb, t.k), fa = flagOf(t, pa), fb = flagOf(t, pb);
+    if (fa !== 'ok' && fb === 'ok') lines.push(`<p class="hint"><b>${t.name}</b> ${pa.toFixed(0)}% → ${pb.toFixed(0)}%: 정상 범위로 돌아왔어요.</p>`);
+    else if (fa !== 'ok' && fb !== 'ok' && fa) lines.push(`<p class="hint"><b>${t.name}</b> ${pa.toFixed(0)}% → ${pb.toFixed(0)}%: 아직 정상 범위를 벗어나 있어요.</p>`);
+    else if (fa === 'ok' && fb && fb !== 'ok') lines.push(`<p class="hint"><b>${t.name}</b> ${pa.toFixed(0)}% → ${pb.toFixed(0)}%: 치료 뒤 정상 범위를 벗어났어요. 다른 변화가 있었는지 살펴보세요.</p>`);
+    const sc = v => Math.min(100, v / 80 * 100);
+    return `<div class="cbar"><span class="nm">${t.name}</span><span class="track"><span class="band" style="left:${sc(t.lo)}%;width:${Math.max(1, sc(t.hi) - sc(t.lo))}%"></span><span class="val a2" style="width:${sc(pa)}%;background:var(--ink-soft)"></span><span class="val b" style="width:${sc(pb)}%;background:var(--rose);opacity:1"></span></span><span class="pct">${pb.toFixed(0)}%</span></div>`;
+  }).join('');
+  return `<section class="card">
+    <h2>${a.example ? '<span class="ex">예시</span>' : ''}치료 전후 비교 · ${esc(a.patient)}</h2>
+    <div class="chart">${bars}</div>
+    <div class="legend"><span><i style="background:var(--band);border:1px solid var(--ok)"></i>정상 범위</span><span><i style="background:var(--ink-soft)"></i>치료 전</span><span><i style="background:var(--rose)"></i>치료 후</span></div>
+    <h3>약효 판정 도우미</h3>
+    ${lines.length ? lines.join('') : '<p class="hint">치료 전후 모두 정상 범위 안이거나, 큰 변화가 없어요.</p>'}
+    <p class="note">약이 효과가 있었는지 판단하려면, 같은 방법으로 센 결과끼리 비교해야 해요. 다른 원인으로 바뀌었을 가능성도 함께 생각해 보세요.</p>
+  </section>`;
+}
+
+function viewModel() {
+  const labels = model ? model.getClassLabels() : [];
+  return `<section class="card">
+    <h2>AI 모델</h2>
+    <p class="muted">백혈구 모델과 말라리아 모델 모두 아래 버튼으로 올려요. 앱이 클래스 이름을 보고 알맞은 칸에 넣어 줘요.</p>
+    <p class="note">${model ? `클래스 <b>${labels.length}개</b>를 구분하는 모델을 쓰는 중이에요.` : '티처블 머신에서 내려받은 <b>zip 파일</b>을 올려 주세요. 압축을 푼 파일 3개(model.json, metadata.json, weights.bin)를 한꺼번에 골라도 돼요.'}</p>
+    <div class="row"><button class="btn solid" type="button" id="loadModel">모델 파일 고르기</button>${model ? '<button class="btn" type="button" id="unload">모델 내리기</button>' : ''}</div>
+    ${model ? `<h3>클래스 이름 확인</h3><div class="sheet-wrap"><table class="sheet"><thead><tr><th>모델의 클래스</th><th>앱이 알아본 세포</th></tr></thead><tbody>${labels.map(l => { const k = keyOf(l); return `<tr><td>${esc(l)}</td><td>${k === 'etc' ? '<span class="flag high">알 수 없음</span>' : byK[k].name}</td></tr>`; }).join('')}</tbody></table></div>
+    ${labels.some(l => keyOf(l) === 'etc') ? '<p class="note warn">\'알 수 없음\' 클래스는 기타로 세요. 티처블 머신에서 클래스 이름을 호중구, 림프구, 단핵구, 호산구, 호염기구로 바꿔 주세요.</p>' : ''}` : ''}
+  </section>
+  ${viewMalaria()}`;
+}
+function viewMalaria() {
+  const inf = M.items.filter(it => it.label === 'inf').length, n = M.items.length;
+  return `<section class="card">
+    <h2>말라리아 판정 <span class="muted">추가 미션</span></h2>
+    ${mModel ? `<p class="note">감염, 정상 두 클래스를 구분하는 <b>말라리아 모델</b>을 쓰는 중이에요.</p>
+      <div class="row"><button class="btn solid" type="button" id="pickMal" ${M.busy ? 'disabled' : ''}>적혈구 사진 고르기</button><button class="btn" type="button" id="unloadMal">말라리아 모델 내리기</button></div>
+      <p class="muted">적혈구 한 개씩 잘린 사진을 여러 장 고르면 AI가 한 장씩 판정해요.</p>
+      ${M.busy ? '<p class="note">판정하는 중…</p>' : ''}
+      ${n && !M.busy ? `<div class="stats"><div class="stat"><b>${inf}개</b><span>감염으로 판정</span></div><div class="stat"><b>${n - inf}개</b><span>정상으로 판정</span></div><div class="stat"><b>${(inf / n * 100).toFixed(1)}%</b><span>감염률 (${inf}/${n})</span></div></div>
+      <div class="thumbs">${M.items.slice(0, 60).map(it => `<figure${it.label === 'inf' ? ' class="bad"' : ''}><img src="${it.url}" alt="${it.label === 'inf' ? '감염' : '정상'}으로 판정한 적혈구"><figcaption>${it.label === 'inf' ? '감염' : '정상'} ${Math.round(it.p * 100)}%</figcaption></figure>`).join('')}${n > 60 ? `<figure><figcaption>외 ${n - 60}장</figcaption></figure>` : ''}</div>
+      <p class="note warn"><b>생각해 보기</b> AI가 감염을 놓치는 것과 정상을 감염이라고 잘못 알리는 것 중, 환자에게 더 위험한 쪽은 무엇일까요?</p>` : ''}`
+    : '<p class="note">티처블 머신에서 클래스 이름을 <b>감염</b>, <b>정상</b>으로 정해 학습시킨 모델 zip을 위의 [모델 파일 고르기]로 올리면, 앱이 알아보고 이 칸에 넣어 줘요.</p>'}
+  </section>`;
+}
+async function checkMalaria(files) {
+  const imgs = [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|bmp|webp)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  if (!imgs.length) return toast('사진 파일이 없어요.');
+  M.items.forEach(it => URL.revokeObjectURL(it.url)); M.items = []; M.busy = true; render();
+  try {
+    for (const f of imgs) {
+      const url = URL.createObjectURL(f);
+      const img = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
+      if (!img) { URL.revokeObjectURL(url); continue; }
+      const p = await mModel.predict(img);
+      let best = p[0]; for (const q of p) if (q.probability > best.probability) best = q;
+      M.items.push({ url, label: malKey(best.className), p: best.probability });
+    }
+  } catch (e) { console.error(e); toast('판정하지 못했어요.'); }
+  M.busy = false; render();
+}
+function viewHelp() {
+  return `<section class="card">
+    <h2>이렇게 써요</h2>
+    <ol class="steps">
+      <li>티처블 머신에서 클래스 5개를 만들고 이름을 <b>호중구, 림프구, 단핵구, 호산구, 호염기구</b>로 정해요.</li>
+      <li>선생님이 준 학습용 백혈구 사진을 클래스마다 넣고 학습시켜요.</li>
+      <li>모델 내보내기의 Tensorflow.js 탭에서 <b>다운로드</b>를 눌러 zip 파일을 받아요.</li>
+      <li>[모델]에서 zip 파일을 올려요.</li>
+      <li>[세포찾기]에서 직접 찍은 현미경 사진을 고르면, AI가 사진 속 백혈구마다 상자와 이름표를 달아요. 틀린 이름표는 상자를 눌러 고치고, 놓친 세포는 그 자리를 눌러 더한 뒤 저장해요.</li>
+      <li>[검사]에서 환자 이름과 시점을 적고, 환자 폴더의 사진을 모두 골라요.</li>
+      <li>먼저 직접 세어 본 뒤 AI 결과와 비교해요.</li>
+      <li>같은 환자의 '치료 후' 사진도 검사하고 [기록·비교]에서 약효를 판정해요.</li>
+      <li>추가 미션: 클래스 이름을 <b>감염, 정상</b>으로 정해 말라리아 모델을 만들고 [모델]에 올리면, 적혈구 사진마다 감염 여부를 판정해요.</li>
+    </ol>
+    <h3>정상 범위</h3>
+    <div class="sheet-wrap"><table class="sheet"><thead><tr><th>종류</th><th>정상 범위</th><th>늘어날 수 있는 경우</th></tr></thead><tbody>
+      ${TYPES.filter(t => t.lo != null).map(t => `<tr><td>${t.name}</td><td>${t.lo}~${t.hi}%</td><td style="white-space:normal;text-align:left">${t.up}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="muted">출처: MedlinePlus, Blood differential test (미국 국립의학도서관)</p>
+    <p class="muted">모델과 기록은 이 기기의 브라우저에만 저장돼요. 다른 기기에서는 모델을 다시 올려야 해요. 사진은 저장되지 않아요.</p>
+  </section>`;
+}
+
+function render() {
+  document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  $('#view').innerHTML = `<div class="wrap" style="padding:0">${{ test: viewTest, find: viewFind, records: viewRecords, model: viewModel, help: viewHelp }[tab]()}</div>`;
+  if (tab === 'find') { drawFinder(); const cv = $('#findCanvas'); if (cv) cv.addEventListener('click', finderClick); }
+}
+
+// ---------- counting ----------
+let clockT;
+function startClock() { clearInterval(clockT); clockT = setInterval(() => { const c = $('#clock'); if (c) c.textContent = fmtSec((performance.now() - S.t0) / 1000); }, 500); }
+async function loadImages(files) {
+  const imgs = [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|bmp|gif|webp)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  if (!imgs.length) return toast('사진 파일이 없어요.');
+  S.items.forEach(it => URL.revokeObjectURL(it.url));
+  S.items = await Promise.all(imgs.map(f => new Promise(res => { const url = URL.createObjectURL(f); const img = new Image(); img.onload = () => res({ url, img, name: f.name }); img.onerror = () => res(null); img.src = url; })));
+  S.items = S.items.filter(Boolean);
+  render();
+}
+async function runAI() {
+  S.stage = 'running'; render();
+  const t0 = performance.now();
+  for (let i = 0; i < S.items.length; i++) {
+    const p = await model.predict(S.items[i].img);
+    let best = p[0]; for (const q of p) if (q.probability > best.probability) best = q;
+    S.items[i].ai = keyOf(best.className); S.items[i].aiP = best.probability;
+    if (i % 5 === 4 || i === S.items.length - 1) { const b = $('#aiBar'), t = $('#aiTxt'); if (b) b.style.width = ((i + 1) / S.items.length * 100) + '%'; if (t) t.textContent = `${i + 1} / ${S.items.length}`; await new Promise(r => setTimeout(r)); }
+  }
+  S.sec.ai = (performance.now() - t0) / 1000;
+  finish();
+}
+function finish() {
+  const hasH = S.items.some(it => it.human), hasA = S.items.some(it => it.ai);
+  const r = { id: 'r' + Date.now().toString(36), patient: S.patient || '이름 없는 환자', phase: S.phase, date: now(), n: S.items.length,
+    ai: hasA ? countKeys(S.items, 'ai') : null, human: hasH ? countKeys(S.items, 'human') : null, agree: null, sec: { ...S.sec } };
+  if (hasH && hasA) r.agree = { same: S.items.filter(it => it.human === it.ai).length, total: S.items.length };
+  records.push(r);
+  if (!store.set('blood.records', records)) toast('기록을 저장하지 못했어요.');
+  S.result = r; S.stage = 'done'; render(); window.scrollTo(0, 0);
+}
+
+// ---------- cell finder: one photo, many white blood cells ----------
+const COLORS = { neu: '#e2626b', lym: '#3f73ad', mon: '#8a6bbd', eos: '#e08a2b', bas: '#5a2f33', ig: '#3f9273', erb: '#9a8a8a', plt: '#9a8a8a', etc: '#9a8a8a' };
+const F = { photos: [], i: 0, boxes: [], sel: -1, size: store.get('blood.cellSize', 18), sens: 0, busy: false, cells: [], confirmClear: false, patient: '' };
+function photoOf() { return F.photos[F.i]; }
+// White blood cell nuclei take the purple-blue stain; red cells stay pink and the background stays pale.
+function detect(img) {
+  const W = img.naturalWidth, H = img.naturalHeight, sc = Math.min(1, 640 / Math.max(W, H));
+  const w = Math.round(W * sc), h = Math.round(H * sc);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, w, h);
+  const px = cx.getImageData(0, 0, w, h).data, n = w * h;
+  const thr = 60 + F.sens * 10, mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2]; const lum = (r + g + b) / 3; if ((b - g) + 0.6 * (180 - lum) > thr) mask[i] = 1; }
+  const cell = F.size / 100 * Math.min(w, h), rd = Math.max(1, Math.round(cell * 0.12));
+  // dilate with a summed-area table so the lobes of one nucleus join into one blob
+  const S = new Int32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += mask[y * w + x]; S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + row; } }
+  const dil = new Uint8Array(n);
+  for (let y = 0; y < h; y++) { const y0 = Math.max(0, y - rd), y1 = Math.min(h, y + rd + 1);
+    for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - rd), x1 = Math.min(w, x + rd + 1);
+      if (S[y1 * (w + 1) + x1] - S[y0 * (w + 1) + x1] - S[y1 * (w + 1) + x0] + S[y0 * (w + 1) + x0] > 0) dil[y * w + x] = 1; } }
+  const seen = new Uint8Array(n), stack = new Int32Array(n), boxes = [], minArea = Math.pow(cell * 0.2, 2);
+  for (let s0 = 0; s0 < n; s0++) {
+    if (!dil[s0] || seen[s0]) continue;
+    let top = 0, cnt = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; stack[top++] = s0; seen[s0] = 1;
+    while (top) {
+      const p = stack[--top], x = p % w, y = (p - x) / w;
+      if (mask[p]) { cnt++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x > 0 && dil[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack[top++] = p - 1; }
+      if (x < w - 1 && dil[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; stack[top++] = p + 1; }
+      if (y > 0 && dil[p - w] && !seen[p - w]) { seen[p - w] = 1; stack[top++] = p - w; }
+      if (y < h - 1 && dil[p + w] && !seen[p + w]) { seen[p + w] = 1; stack[top++] = p + w; }
+    }
+    if (cnt < minArea) continue;
+    const side = Math.max(cell, 1.3 * Math.max(x1 - x0, y1 - y0));
+    boxes.push({ x: ((x0 + x1) / 2) / sc, y: ((y0 + y1) / 2) / sc, s: side / sc });
+    if (boxes.length >= 60) break;
+  }
+  return boxes;
+}
+function cropCanvas(img, b, size = 224) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, size, size);
+  c.drawImage(img, b.x - b.s / 2, b.y - b.s / 2, b.s, b.s, 0, 0, size, size);
+  return cv;
+}
+async function classify(img, b) {
+  if (!model) return;
+  const p = await model.predict(cropCanvas(img, b));
+  let best = p[0]; for (const q of p) if (q.probability > best.probability) best = q;
+  b.ai = keyOf(best.className); b.aiP = best.probability; if (!b.label) b.label = b.ai;
+}
+async function findCells() {
+  const ph = photoOf(); if (!ph) return;
+  F.busy = true; F.sel = -1; render();
+  await new Promise(r => setTimeout(r, 30));
+  try { F.boxes = detect(ph.img); for (const b of F.boxes) await classify(ph.img, b); }
+  catch (e) { console.error(e); toast('세포를 찾지 못했어요.'); }
+  ph.boxes = F.boxes; F.busy = false; render();
+}
+function drawFinder() {
+  const cv = $('#findCanvas'), ph = photoOf(); if (!cv || !ph) return;
+  const W = ph.img.naturalWidth, H = ph.img.naturalHeight, sc = Math.min(1, 900 / Math.max(W, H));
+  cv.width = Math.round(W * sc); cv.height = Math.round(H * sc);
+  const c = cv.getContext('2d'); c.drawImage(ph.img, 0, 0, cv.width, cv.height);
+  const lw = Math.max(2, cv.width / 300), fs = Math.max(12, Math.round(cv.width / 32));
+  c.font = `${fs}px Jua, sans-serif`; c.textBaseline = 'top';
+  F.boxes.forEach((b, k) => {
+    const x = (b.x - b.s / 2) * sc, y = (b.y - b.s / 2) * sc, s = b.s * sc, col = b.label ? COLORS[b.label] : '#666';
+    c.lineWidth = k === F.sel ? lw * 2.2 : lw; c.strokeStyle = col; c.setLineDash(b.label ? [] : [lw * 3, lw * 2]); c.strokeRect(x, y, s, s); c.setLineDash([]);
+    const txt = `${k + 1} ${b.label ? byK[b.label].name : '?'}`, tw = c.measureText(txt).width + fs * 0.6;
+    c.fillStyle = col; c.fillRect(x, Math.max(0, y - fs * 1.35), tw, fs * 1.35);
+    c.fillStyle = '#fff'; c.fillText(txt, x + fs * 0.3, Math.max(0, y - fs * 1.35) + fs * 0.15);
+  });
+}
+function finderClick(ev) {
+  const cv = ev.currentTarget, ph = photoOf(); if (!ph || F.busy) return;
+  const rect = cv.getBoundingClientRect(), sc = cv.width / ph.img.naturalWidth;
+  const x = (ev.clientX - rect.left) / rect.width * cv.width / sc, y = (ev.clientY - rect.top) / rect.height * cv.height / sc;
+  const hit = F.boxes.findIndex(b => Math.abs(x - b.x) <= b.s / 2 && Math.abs(y - b.y) <= b.s / 2);
+  if (hit >= 0) { F.sel = hit; return render(); }
+  const s = F.size / 100 * Math.min(ph.img.naturalWidth, ph.img.naturalHeight);
+  const b = { x, y, s, added: true }; F.boxes.push(b); F.sel = F.boxes.length - 1;
+  classify(ph.img, b).then(render);
+  render();
+}
+async function saveBoxes() {
+  const ph = photoOf(); const ok = F.boxes.filter(b => b.label);
+  if (!ok.length) return toast('이름표가 달린 세포가 없어요.');
+  const recs = ok.map(b => ({ label: b.label, ai: b.ai || null, aiP: b.aiP ?? null, src: ph.name, date: now(), img: cropCanvas(ph.img, b, 160).toDataURL('image/jpeg', 0.8) }));
+  await cellsDB.add(recs);
+  F.cells = await cellsDB.all();
+  toast(`세포 ${ok.length}개를 [세포 모음]에 저장했어요.${F.boxes.length > ok.length ? ` 이름표 없는 ${F.boxes.length - ok.length}개는 빼고 저장했어요.` : ''}`);
+  render();
+}
+const cellsDB = {
+  async add(list) { try { const db = await idb.open(); const st = db.transaction('cells', 'readwrite').objectStore('cells'); list.forEach(x => st.add(x)); await new Promise(r => { st.transaction.oncomplete = r; st.transaction.onerror = r; }); } catch (e) { toast('저장하지 못했어요.'); } },
+  async all() { try { const db = await idb.open(); return await new Promise(res => { const q = db.transaction('cells').objectStore('cells').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch { return []; } },
+  async clear() { try { const db = await idb.open(); db.transaction('cells', 'readwrite').objectStore('cells').clear(); } catch {} }
+};
+function viewFind() {
+  const ph = photoOf(), sel = F.boxes[F.sel];
+  const counts = {}; F.boxes.forEach(b => { if (b.label) counts[b.label] = (counts[b.label] || 0) + 1; });
+  const groups = ALL.map(t => ({ t, list: F.cells.filter(c => c.label === t.k) })).filter(g => g.list.length);
+  const fixed = F.cells.filter(c => c.ai && c.ai !== c.label).length, withAI = F.cells.filter(c => c.ai).length;
+  return `<section class="card">
+    <h2>사진 속 세포 찾기</h2>
+    <p class="muted">현미경으로 찍은 사진 한 장에 백혈구가 여러 개 있어도, 하나씩 찾아 이름표를 달아요.</p>
+    <div class="row"><button class="btn solid" type="button" id="pickFind">현미경 사진 고르기</button>${F.photos.length > 1 ? `<button class="btn" type="button" id="prevPh" ${F.i ? '' : 'disabled'}>이전 사진</button><span class="muted">${F.i + 1} / ${F.photos.length}</span><button class="btn" type="button" id="nextPh" ${F.i < F.photos.length - 1 ? '' : 'disabled'}>다음 사진</button>` : ''}</div>
+    ${model ? '' : '<p class="note">AI 모델이 없어서 세포 위치만 찾아요. 이름표는 직접 골라 달아 주세요.</p>'}
+    ${ph ? `<canvas id="findCanvas" style="width:100%;border-radius:16px;border:2px solid var(--line);cursor:crosshair;touch-action:manipulation" role="img" aria-label="찾은 세포에 상자와 이름표가 표시된 사진"></canvas>
+      ${F.busy ? '<p class="note">세포를 찾는 중…</p>' : `<p class="muted">상자를 누르면 이름표를 고칠 수 있어요. 놓친 백혈구는 그 자리를 누르면 상자가 생겨요.</p>`}
+      <div class="row">
+        <div class="field"><label for="cellSize">백혈구 크기: <span id="csv">${F.size}%</span></label><input type="range" id="cellSize" min="6" max="40" value="${F.size}"></div>
+        <div class="field"><label for="sens">찾는 기준: <span id="sv">${F.sens > 0 ? '엄격하게 ' + F.sens : F.sens < 0 ? '느슨하게 ' + (-F.sens) : '보통'}</span></label><input type="range" id="sens" min="-4" max="4" value="${F.sens}"></div>
+      </div>
+      <div class="row"><button class="btn" type="button" id="refind">다시 찾기</button><button class="btn solid" type="button" id="saveCells">이름표 단 세포 저장</button></div>
+      ${sel ? `<div class="note"><b>${F.sel + 1}번 세포</b> ${sel.ai ? `AI 판단: ${byK[sel.ai].name} (${Math.round(sel.aiP * 100)}%)` : 'AI 판단 없음'}<div class="keys" style="margin-top:8px">${[...TYPES.slice(0, 5), byK.etc].map(t => `<button type="button" data-relabel="${t.k}" ${sel.label === t.k ? 'style="outline:3px solid var(--rose)"' : ''}>${t.name}</button>`).join('')}</div><div class="row" style="margin-top:8px"><button class="btn danger" type="button" id="delBox">이 상자 지우기</button><button class="btn" type="button" id="unsel">선택 끝내기</button></div></div>` : ''}
+      <p class="muted">이 사진: ${F.boxes.length}개 찾음${Object.keys(counts).length ? ' · ' + Object.entries(counts).map(([k, v]) => `${byK[k].name} ${v}`).join(', ') : ''}</p>` : ''}
+  </section>
+  <section class="card">
+    <div class="row" style="justify-content:space-between"><h2>세포 모음</h2><span class="muted">${F.cells.length}개${withAI ? ` · 사람이 고친 이름표 ${fixed}개` : ''}</span></div>
+    ${F.cells.length ? groups.map(g => `<h3>${g.t.name} ${g.list.length}개</h3><div class="thumbs">${g.list.slice(-12).map(c => `<figure${c.ai && c.ai !== c.label ? ' class="bad"' : ''}><img src="${c.img}" alt="${g.t.name}"><figcaption>${c.ai && c.ai !== c.label ? 'AI ' + byK[c.ai].name : ''}</figcaption></figure>`).join('')}</div>`).join('') : '<p class="muted">저장한 세포가 여기에 종류별로 모여요.</p>'}
+    ${F.cells.length ? `<div class="field"><label for="colName">이 모음을 누구의 혈액으로 기록할까요?</label><input type="text" id="colName" maxlength="20" value="${esc(F.patient || '내 혈액 표본')}"></div>
+    <div class="row"><button class="btn solid" type="button" id="colDiag">모음으로 백혈구 비율 보기</button><button class="btn" type="button" id="colExport">사진 모음 내려받기(zip)</button>
+    ${F.confirmClear ? '<button class="btn danger" type="button" id="clearYes">정말 비우기</button><button class="btn" type="button" id="clearNo">취소</button>' : '<button class="btn danger" type="button" id="colClear">모음 비우기</button>'}</div>
+    <p class="muted">내려받은 zip에는 종류별 폴더가 들어 있어요. 티처블 머신에 그대로 올려 우리가 찍은 사진으로 AI를 더 학습시킬 수 있어요.</p>` : ''}
+  </section>`;
+}
+async function exportCells() {
+  if (!window.JSZip) return toast('압축 도구를 불러오지 못했어요.');
+  const zip = new JSZip(), n = {};
+  for (const c of F.cells) { const name = byK[c.label].name; n[name] = (n[name] || 0) + 1; zip.file(`${name}/${name}_${String(n[name]).padStart(3, '0')}.jpg`, c.img.split(',')[1], { base64: true }); }
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '백혈구_세포모음.zip';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast('내려받기를 시작했어요.');
+}
+function diagnoseCells() {
+  const name = ($('#colName')?.value || '').trim() || '내 혈액 표본'; F.patient = name;
+  const human = {}, ai = {}; let same = 0, withAI = 0;
+  for (const c of F.cells) { human[c.label] = (human[c.label] || 0) + 1; if (c.ai) { ai[c.ai] = (ai[c.ai] || 0) + 1; withAI++; if (c.ai === c.label) same++; } }
+  const r = { id: 'r' + Date.now().toString(36), patient: name, phase: '한 번만', date: now(), n: F.cells.length, ai: withAI === F.cells.length ? ai : null, human, agree: withAI === F.cells.length ? { same, total: withAI } : null, sec: {} };
+  records.push(r); store.set('blood.records', records);
+  S = newSession(); S.result = r; S.stage = 'done'; tab = 'test'; render(); window.scrollTo(0, 0);
+}
+
+// ---------- model ----------
+async function filesFromPick(list) {
+  const files = [...list];
+  if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
+    if (!window.JSZip) throw new Error('압축 파일을 여는 도구를 불러오지 못했어요. 압축을 풀어 파일 3개를 골라 주세요.');
+    const zip = await JSZip.loadAsync(files[0]);
+    const get = async n => { const f = Object.values(zip.files).find(z => !z.dir && z.name.split('/').pop() === n); if (!f) throw new Error(`zip 안에 ${n} 파일이 없어요.`); return new File([await f.async('blob')], n); };
+    return { json: await get('model.json'), weights: await get('weights.bin'), meta: await get('metadata.json') };
+  }
+  const json = files.find(f => f.name === 'model.json'), meta = files.find(f => f.name === 'metadata.json'), weights = files.find(f => /\.bin$/i.test(f.name));
+  if (!json || !meta || !weights) throw new Error('model.json, metadata.json, weights.bin 세 파일이 모두 필요해요.');
+  return { json, weights: weights.name === 'weights.bin' ? weights : new File([weights], 'weights.bin'), meta };
+}
+async function loadModel(fs, quiet) {
+  if (!window.tmImage) throw new Error('AI 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');
+  const m = await tmImage.loadFromFiles(fs.json, fs.weights, fs.meta);
+  if (isMalaria(m.getClassLabels())) { mModel = m; idb.put(fs, 'mal'); if (!quiet) toast('말라리아 모델을 불러왔어요.'); return; }
+  model = m; idb.put(fs, 'last');
+  if (!quiet) toast(`클래스 ${model.getClassLabels().length}개짜리 모델을 불러왔어요.`);
+}
+// models live in this device's IndexedDB only; every phone or PC loads its own
+const idb = {
+  open() { return new Promise((res, rej) => { const q = indexedDB.open('blood-lab', 2); q.onupgradeneeded = () => { const db = q.result; if (!db.objectStoreNames.contains('m')) db.createObjectStore('m'); if (!db.objectStoreNames.contains('cells')) db.createObjectStore('cells', { autoIncrement: true }); }; q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  async put(fs, key = 'last') { try { const db = await this.open(); db.transaction('m', 'readwrite').objectStore('m').put(fs, key); } catch {} },
+  async get(key = 'last') { try { const db = await this.open(); return await new Promise(res => { const q = db.transaction('m').objectStore('m').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } },
+  async clear(key = 'last') { try { const db = await this.open(); db.transaction('m', 'readwrite').objectStore('m').delete(key); } catch {} }
+};
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { if (S.stage === 'count' || S.stage === 'running') return toast('세는 중에는 다른 화면으로 갈 수 없어요.'); tab = b.dataset.tab; confirmDel = null; return render(); }
+  if (b.dataset.mark) {
+    S.items[S.idx].human = b.dataset.mark; S.idx++;
+    if (S.idx >= S.items.length) { clearInterval(clockT); S.sec.human = (performance.now() - S.t0) / 1000; return model ? runAI() : finish(); }
+    return render();
+  }
+  if (b.dataset.relabel) { const bx = F.boxes[F.sel]; if (bx) bx.label = b.dataset.relabel; return render(); }
+  if (b.dataset.compare) { selPatient = b.dataset.compare; tab = 'records'; return render(); }
+  if (b.dataset.show) { const r = records.find(x => x.id === b.dataset.show); $('#detail').innerHTML = resultHTML(r, false); $('#detail').scrollIntoView({ behavior: 'smooth' }); return; }
+  if (b.dataset.del) { confirmDel = b.dataset.del; return render(); }
+  if (b.dataset.delyes) { records = records.filter(r => r.id !== b.dataset.delyes); store.set('blood.records', records); confirmDel = null; toast('기록을 지웠어요.'); return render(); }
+  switch (b.id) {
+    case 'pickImgs': return $('#imgInput').click();
+    case 'pickDir': return $('#dirInput').click();
+    case 'startHuman': S.patient = $('#pname').value.trim(); S.phase = $('#phase').value; S.stage = 'count'; S.idx = 0; S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; S.t0 = performance.now(); render(); return startClock();
+    case 'startAI': S.patient = $('#pname').value.trim(); S.phase = $('#phase').value; S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; return runAI();
+    case 'undo': if (S.idx) { S.idx--; S.items[S.idx].human = null; } return render();
+    case 'cancel': clearInterval(clockT); S.stage = 'setup'; return render();
+    case 'newTest': { const keep = S.patient; S.items.forEach(it => URL.revokeObjectURL(it.url)); S = newSession(); S.patient = keep; S.phase = '치료 후'; return render(); }
+    case 'delNo': confirmDel = null; return render();
+    case 'loadModel': return $('#modelInput').click();
+    case 'unload': model = null; idb.clear(); toast('모델을 내렸어요.'); return render();
+    case 'pickFind': return $('#findInput').click();
+    case 'pickMal': return $('#malInput').click();
+    case 'unloadMal': mModel = null; idb.clear('mal'); M.items.forEach(it => URL.revokeObjectURL(it.url)); M.items = []; toast('말라리아 모델을 내렸어요.'); return render();
+    case 'prevPh': F.i--; F.boxes = photoOf().boxes || []; F.sel = -1; return photoOf().boxes ? render() : findCells();
+    case 'nextPh': F.i++; F.boxes = photoOf().boxes || []; F.sel = -1; return photoOf().boxes ? render() : findCells();
+    case 'refind': return findCells();
+    case 'saveCells': return saveBoxes();
+    case 'delBox': F.boxes.splice(F.sel, 1); F.sel = -1; return render();
+    case 'unsel': F.sel = -1; return render();
+    case 'colDiag': return diagnoseCells();
+    case 'colExport': return exportCells();
+    case 'colClear': F.confirmClear = true; return render();
+    case 'clearNo': F.confirmClear = false; return render();
+    case 'clearYes': cellsDB.clear(); F.cells = []; F.confirmClear = false; toast('세포 모음을 비웠어요.'); return render();
+  }
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.id === 'pname') S.patient = t.value.trim();
+  if (t.id === 'phase') S.phase = t.value;
+  if (t.id === 'psel') { selPatient = t.value; return render(); }
+  if (t.id === 'imgInput' || t.id === 'dirInput') { S.patient = $('#pname')?.value.trim() || S.patient; S.phase = $('#phase')?.value || S.phase; await loadImages(t.files); t.value = ''; }
+  if (t.id === 'findInput') {
+    const files = [...t.files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|bmp|webp)$/i.test(f.name)); t.value = '';
+    if (!files.length) return;
+    F.photos.forEach(p => URL.revokeObjectURL(p.url));
+    F.photos = (await Promise.all(files.map(f => new Promise(res => { const url = URL.createObjectURL(f); const img = new Image(); img.onload = () => res({ url, img, name: f.name }); img.onerror = () => res(null); img.src = url; })))).filter(Boolean);
+    F.i = 0; F.boxes = []; return findCells();
+  }
+  if (t.id === 'malInput') { const fl = [...t.files]; t.value = ''; if (mModel) await checkMalaria(fl); return; }
+  if (t.id === 'cellSize') { F.size = +t.value; store.set('blood.cellSize', F.size); return findCells(); }
+  if (t.id === 'sens') { F.sens = +t.value; return findCells(); }
+  if (t.id === 'modelInput') {
+    try { await loadModel(await filesFromPick(t.files)); render(); }
+    catch (err) { toast(err.message || '모델을 불러오지 못했어요.'); console.error(err); }
+    t.value = '';
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'cellSize') $('#csv').textContent = e.target.value + '%';
+});
+document.addEventListener('keydown', e => {
+  if (S.stage !== 'count' || e.target.matches('input, select')) return;
+  const map = { 1: 'neu', 2: 'lym', 3: 'mon', 4: 'eos', 5: 'bas', 0: 'etc' };
+  if (map[e.key]) document.querySelector(`[data-mark="${map[e.key]}"]`)?.click();
+});
+
+render();
+cellsDB.all().then(c => { F.cells = c; if (tab === 'find') render(); });
+['last', 'mal'].forEach(k => idb.get(k).then(async fs => { if (fs && window.tmImage) { try { await loadModel(fs, true); render(); } catch {} } }));
+})();
+</script>
+</body></html>
