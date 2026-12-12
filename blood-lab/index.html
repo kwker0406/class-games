@@ -201,7 +201,6 @@ function viewTest() {
       <h2>1. 누구의 혈액인가요?</h2>
       <div class="row">
         <div class="field"><label for="pname">환자 이름</label><input type="text" id="pname" list="plist" maxlength="20" placeholder="예: 환자 A" value="${esc(S.patient)}"><datalist id="plist">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
-        <div class="field" style="max-width:160px"><label for="phase">검사 시점</label><select id="phase">${['치료 전', '치료 후', '한 번만'].map(p => `<option ${p === S.phase ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
       </div>
       <h2>2. 혈액 사진을 올려 주세요</h2>
       <p class="muted">환자 폴더 안의 백혈구 사진을 모두 고르세요. 보통 100개를 세요.</p>
@@ -606,8 +605,8 @@ document.addEventListener('click', e => {
   switch (b.id) {
     case 'pickImgs': return $('#imgInput').click();
     case 'pickDir': return $('#dirInput').click();
-    case 'startHuman': S.patient = $('#pname').value.trim(); S.phase = $('#phase').value; S.stage = 'count'; S.idx = 0; S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; S.t0 = performance.now(); render(); return startClock();
-    case 'startAI': S.patient = $('#pname').value.trim(); S.phase = $('#phase').value; S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; return runAI();
+    case 'startHuman': S.patient = $('#pname').value.trim(); S.stage = 'count'; S.idx = 0; S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; S.t0 = performance.now(); render(); return startClock();
+    case 'startAI': S.patient = $('#pname').value.trim(); S.items.forEach(it => { it.human = null; it.ai = null; }); S.sec = {}; return runAI();
     case 'undo': if (S.idx) { S.idx--; S.items[S.idx].human = null; } return render();
     case 'cancel': clearInterval(clockT); S.stage = 'setup'; return render();
     case 'newTest': { const keep = S.patient; S.items.forEach(it => URL.revokeObjectURL(it.url)); S = newSession(); S.patient = keep; S.phase = '치료 후'; return render(); }
@@ -633,9 +632,8 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'pname') S.patient = t.value.trim();
-  if (t.id === 'phase') S.phase = t.value;
   if (t.id === 'psel') { selPatient = t.value; return render(); }
-  if (t.id === 'imgInput' || t.id === 'dirInput') { S.patient = $('#pname')?.value.trim() || S.patient; S.phase = $('#phase')?.value || S.phase; await loadImages(t.files); t.value = ''; }
+  if (t.id === 'imgInput' || t.id === 'dirInput') { S.patient = $('#pname')?.value.trim() || S.patient; await loadImages(t.files); t.value = ''; }
   if (t.id === 'findInput') {
     const files = [...t.files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|bmp|webp)$/i.test(f.name)); t.value = '';
     if (!files.length) return;
