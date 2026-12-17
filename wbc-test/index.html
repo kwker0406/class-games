@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>백혈구 동정 테스트</title><link rel="stylesheet" href="../common/style.css">
+<style>
+#cell { width: 100%; max-width: 360px; aspect-ratio: 1; object-fit: cover; display: block; margin: 8px auto; border-radius: 10px; background: #ddd; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choices button { background: #fff; color: var(--ink); border: 2px solid #bbb; padding: 14px 6px; }
+.choices button.on { border-color: var(--accent); background: #e6f0fa; font-weight: 700; }
+.nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.dots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.dots span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: #e2e2e2; cursor: pointer; }
+.dots span.done { background: #9ac1e8; } .dots span.now { outline: 2px solid var(--accent); }
+</style></head>
+<body><main>
+<h1>백혈구 동정 테스트</h1>
+
+<section id="start" class="card">
+  <p>가상 환자의 혈액에서 찍은 백혈구 사진입니다. 각 사진이 어떤 백혈구인지 고르세요.</p>
+  <p>문항 <b id="total"></b>개. 다 고른 뒤 <b>제출</b>하면 결과와 정답을 볼 수 있습니다.</p>
+  <input id="who" placeholder="이름 또는 번호 (선택)" maxlength="20" style="width:100%">
+  <p><button id="go">시작</button></p>
+</section>
+
+<section id="quiz" class="card hidden">
+  <div><b id="qno"></b> / <span id="qtot"></span></div>
+  <img id="cell" alt="백혈구 사진">
+  <div class="choices" id="choices"></div>
+  <div class="nav"><button class="quiet" id="prev">◀ 이전</button><button class="quiet" id="next">다음 ▶</button></div>
+  <div class="dots" id="dots"></div>
+  <p class="msg" id="msg"></p>
+  <p><button id="submit" style="width:100%">제출</button></p>
+</section>
+</main>
+<script src="data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// 144장 전부, 학생마다 순서를 섞음. 새로고침해도 이어 풀도록 진행 상황을 기기에 저장
+const saved = JSON.parse(localStorage.getItem("wbcProgress") || "null");
+const qs = saved ? saved.qs : shuffle(CELLS.slice());
+const ans = saved ? saved.ans : Array(qs.length).fill(null);
+let cur = saved ? saved.cur : 0;
+const save = () => localStorage.setItem("wbcProgress", JSON.stringify({ qs, ans, cur, who: $("who").value }));
+if (saved) { $("who").value = saved.who || ""; $("go").textContent = `이어서 풀기 (${ans.filter(Boolean).length}문항 완료)`; }
+$("total").textContent = $("qtot").textContent = qs.length;
+
+const order = ["SNE", "EO", "BA", "LY", "MO"];
+$("choices").append(...order.map(t => {
+  const b = document.createElement("button"); b.textContent = TYPES[t]; b.dataset.t = t;
+  b.onclick = () => { ans[cur] = t; if (cur < qs.length - 1) cur++; show(); };
+  return b;
+}));
+$("dots").append(...qs.map((_, i) => { const s = document.createElement("span"); s.textContent = i + 1; s.onclick = () => { cur = i; show(); }; return s; }));
+
+function show() {
+  save();
+  $("qno").textContent = cur + 1;
+  $("cell").src = `img/cell_${qs[cur][0]}.jpg`;
+  for (const b of $("choices").children) b.classList.toggle("on", ans[cur] === b.dataset.t);
+  [...$("dots").children].forEach((s, i) => { s.classList.toggle("done", !!ans[i]); s.classList.toggle("now", i === cur); });
+  $("prev").disabled = cur === 0; $("next").disabled = cur === qs.length - 1;
+  $("msg").textContent = "";
+}
+$("prev").onclick = () => { cur--; show(); };
+$("next").onclick = () => { cur++; show(); };
+$("go").onclick = () => { $("start").classList.add("hidden"); $("quiz").classList.remove("hidden"); show(); };
+$("submit").onclick = () => {
+  const left = ans.filter(a => !a).length;
+  if (left) { cur = ans.indexOf(null); show(); $("msg").textContent = `아직 ${left}문항을 고르지 않았습니다. 첫 빈 문항으로 이동했습니다.`; return; }
+  localStorage.setItem("wbcResult", JSON.stringify({ who: $("who").value.trim(), at: Date.now(), items: qs.map((q, i) => [q[0], ans[i]]) }));
+  localStorage.removeItem("wbcProgress");
+  location.href = "result.html";
+};
+</script>
+</body></html>

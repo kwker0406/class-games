@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>백혈구 동정 테스트 · 정답표</title><link rel="stylesheet" href="../common/style.css">
+<style>
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.list figure { margin: 0; font-size: 13px; text-align: center; } .list img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+</style></head>
+<body><main>
+<h1>정답표 (교사용)</h1>
+<p>사진 번호 순서. 학생 화면은 같은 사진을 학생마다 다른 순서로 냅니다.</p>
+<div id="groups"></div>
+</main>
+<script src="data.js"></script>
+<script>
+for (const t of ["SNE", "EO", "BA", "LY", "MO"]) {
+  const g = CELLS.filter(c => c[1] === t);
+  const s = document.createElement("section"); s.className = "card";
+  const h = document.createElement("h2"); h.textContent = `${TYPES[t]} (${t}) ${g.length}장`;
+  const tip = document.createElement("p"); tip.textContent = TIPS[t];
+  const l = document.createElement("div"); l.className = "list";
+  l.append(...g.map(([n]) => { const f = document.createElement("figure"); f.innerHTML = `<img loading="lazy" src="img/cell_${n}.jpg" alt=""><figcaption>${n}</figcaption>`; return f; }));
+  s.append(h, tip, l); document.getElementById("groups").append(s);
+}
+</script>
+</body></html>
