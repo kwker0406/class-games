@@ -38,5 +38,11 @@
     "name": "백혈구 연구 분석기",
     "subject": "생명과학",
     "url": "https://kwker0406.github.io/class-games/leukocyte/"
+  },
+  {
+    "id": "wbc-classifier",
+    "name": "백혈구 분류기",
+    "subject": "생명과학",
+    "url": "https://kwker0406.github.io/class-games/wbc-classifier/"
   }
 ]
