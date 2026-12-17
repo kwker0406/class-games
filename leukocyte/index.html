@@ -1,0 +1,493 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>백혈구 연구 분석기 V17</title><script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><style>*{box-sizing:border-box}body{font:16px system-ui,sans-serif;background:#eef4f8;color:#193247;margin:0}main{max-width:1050px;margin:auto;padding:24px}section{background:white;border:1px solid #dbe5ed;border-radius:16px;padding:20px;margin:16px 0}h1{font-size:30px}h2{font-size:20px}input,button,select{font:inherit;padding:10px;border:1px solid #b8cbd7;border-radius:8px}button{background:#176b82;color:white;cursor:pointer}button:disabled{opacity:.5}input[type=url]{width:min(100%,650px)}canvas{max-width:100%;height:auto;touch-action:none;border:1px solid #ddd}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd}small{color:#526777}progress{width:100%;accent-color:#16849a}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#cards{display:flex;flex-wrap:wrap;gap:12px}.cell{border:1px solid #ddd;padding:10px;border-radius:10px;width:190px}.cell img{width:100%;height:130px;object-fit:contain}.cell select{width:100%}#status{white-space:pre-wrap} #dropzone,#modelDropzone{border:2px dashed #8aafbf;border-radius:12px;padding:24px;text-align:center;background:#f5fafc;transition:background .15s,border-color .15s}#dropzone.active,#modelDropzone.active{background:#d5f2ed;border-color:#168479}#dropzone[aria-busy=true],#modelDropzone[aria-busy=true]{opacity:.65}#dropzone p{margin:8px 0} </style><main><h1>백혈구 연구 분석기 V17 · 종류별 크기 비율 평균</h1><p>현미경 사진에서 세포 후보를 찾아 개별 분류하고, 확인한 백혈구의 누적 구성비를 계산합니다.</p><section><h2>1. 분류 모델 연결</h2><p><b>URL로 연결</b></p><input id="url" type="url" value="https://teachablemachine.withgoogle.com/models/3vG_HBderx/"><button id="load">모델 연결 / 변경</button><p><b>파일로 연결</b></p><div id="modelDropzone" aria-busy="false"><strong>티처블 머신 모델 ZIP 또는 파일 3개를 여기에 끌어다 놓으세요</strong><p><input id="modelFiles" type="file" accept=".zip,.json,.bin,.tm" multiple aria-label="티처블 머신 모델 파일"></p><p id="modelselection" aria-live="polite">모델 파일을 선택하거나 끌어다 놓으세요.</p><button id="loadLocal" disabled>파일 모델 연결 / 변경</button></div><p><small>티처블 머신에서 모델 내보내기 → TensorFlow.js → 모델 다운로드. ZIP 그대로 또는 model.json, weights.bin, metadata.json을 함께 선택하세요. 파일은 브라우저에서 읽으며 외부 모델 서버에 업로드하지 않습니다. 라이브러리를 불러오기 위해 인터넷 연결은 필요합니다.</small></p><p id="status" role="status">모델을 연결해 주세요.</p><label>최소 티처블 머신 점수 <input id="threshold" type="number" min="0" max="100" value="70" style="width:80px"> %</label>
+<div style="margin-top:12px;padding:12px;border:1px solid #d0dbe3;border-radius:10px;background:#f7fafc">
+<b>단핵구(MO) 자동 집계 설정</b>
+<p><label>단핵구 최소 모델 점수 <input id="moThreshold" type="number" min="0" max="100" step="1" value="85" style="width:80px"> %</label>
+<label style="display:block;margin-top:8px"><input id="moReview" type="checkbox" checked> 청회색 세포질 외곽 단서가 부족하면 단핵구 자동 집계 보류</label></p>
+<small>단핵구만 더 보수적으로 자동 집계합니다. 실제 적용 기준은 공통 기준과 단핵구 기준 중 높은 값입니다. 85%는 조정 가능한 연구용 시작값이지 검증된 의학적 기준이 아닙니다. 외곽 단서 부족은 단핵구가 아니라는 뜻이 아닙니다. 보류 후보는 모델 점수를 확인한 후 직접 종류를 선택하세요. 변경한 설정은 이후 분석에 적용됩니다. 기존 사진은 '현재 사진 자동 탐색'으로 다시 분석할 수 있습니다.</small>
+</div></section><section><h2>2. 사진 분석</h2><div id="dropzone" aria-busy="false"><strong>백혈구 사진을 여기에 끌어다 놓으세요</strong><p>여러 장을 한 번에 넣을 수 있습니다.</p><input id="files" type="file" accept="image/*" multiple><p id="uploadstatus" role="status" aria-live="polite">사진을 드래그하거나 파일을 선택하세요.</p></div><div class="row"><label for="scanMode"><b>사진 분석 방식</b></label><select id="scanMode"><option value="multi" selected>자동 다중 검출 (한 사진에 여러 백혈구)</option><option value="single">단일 백혈구 사진 (한 장에 한 세포)</option></select></div><p><small>단일 모드는 한 장에 한 백혈구가 있는 사진에만 사용하세요. 원본 사진을 티처블 머신에 직접 전달합니다. 다중 모드는 세포별 영역을 잘라 모델에 전달합니다.</small></p><p>사진마다 적혈구의 대표 지름을 추정하고 청자색 염색 후보(핵 또는 밀집한 과립)에서 세포 외곽을 추적합니다. 호염기구처럼 진한 청자색 과립이 모여 있는 영역도 하나의 후보로 추적합니다. 청회색 세포질이 연속되는 경우 핵에서 이어지는 세포질 외곽까지 보조 추적합니다. 적혈구보다 현저히 작은 색소 후보는 제외하며, 경계가 모호한 경우 미확인으로 남깁니다. 같은 픽셀 영역에 속하는 핵 후보는 하나로 통합하고, 접촉한 세포의 겹치는 영역은 분리하여 표시합니다. 후보 카드의 윤곽 수정으로 직접 경계를 지정할 수 있습니다. 누락된 세포는 사진 위에서 드래그하여 추가하고, 잘못 검출된 후보는 삭제하세요.</p><div class="row"><button id="prev">이전 사진</button><button id="next">다음 사진</button><button id="detect">현재 사진 자동 탐색</button><label>청자색 염색 민감도 <input id="sens" type="range" min="0" max="60" value="20"></label><span id="page"></span></div><p id="info"></p><div class="row"><label><input id="showFill" type="checkbox"> 윤곽 내부 색상 표시</label><small>실선: 외곽 단서 충분 · 점선: 외곽 검토 필요 · 회색: 제외</small></div><div id="editbar" hidden style="margin:12px 0;padding:10px;background:#fff5d6;border-radius:8px"><b id="editmsg"></b><p>세포막을 따라 점을 차례로 클릭한 후 적용하세요.</p><button id="applyOutline">윤곽 적용</button> <button id="undoOutline">마지막 점 취소</button> <button id="cancelOutline">수정 취소</button></div><canvas id="view" width="1" height="1"></canvas><div id="cards"></div></section><section><h2>3. 누적 연구 결과</h2><p id="total"></p><table><thead><tr><th>백혈구 종류</th><th>개수</th><th>구성비</th><th>비율</th><th>크기 측정 수</th><th>적혈구 대비 평균 지름</th></tr></thead><tbody id="stats"></tbody></table><p><small>미확인 후보는 분모에서 제외합니다. 종류별 평균 지름 비율은 집계된 세포 중 적혈구 대표 지름을 추정할 수 있는 세포의 각각의 지름 비율(백혈구 지름 ÷ 해당 사진 적혈구 기준 지름)을 더해 측정 수로 나눈 값입니다. 측정 불가 세포는 평균에서 제외하며 측정 수로 표시합니다. 값이 없으면 —로 표시합니다. 동일 사진의 중복 업로드는 차단합니다. 모델 변경 시 기존 분류 결과를 초기화합니다.</small></p><button id="csv">결과 CSV 저장</button> <button id="reset">전체 초기화</button></section><section><h2>연구용 안내</h2>티처블 머신 이미지 분류 모델은 객체 검출 모델이 아닙니다. 자동 탐색은 핵의 색상, 주변 적혈구의 대표 지름, 밝기·색상 변화로 추정한 외곽선을 사용합니다. 적혈구 기준이 확보되고 외곽이 충분히 추적된 경우에만 추정 지름이 적혈구의 78% 미만인 후보를 제외합니다. 88% 미만 또는 외곽이 모호한 경우에는 수동 확인 대상으로 표시합니다. 단핵구처럼 넓고 옅은 청회색 세포질을 가진 세포의 경계를 놓치지 않도록 주변 색 대비와 핵에 연결된 청회색 영역을 보조 추적합니다. 이 기능은 다른 세포에도 적용되며 종류 판정에는 사용되지 않습니다. 픽셀 연결 영역의 외곽선을 추적하고 인접 영역의 겹침을 분리합니다. 경계 대비 단서는 밝기·색상 차이의 비율로서 정확도가 아닙니다. 외곽선은 실제 세포막을 직접 검출한 것이 아니며 겹친 세포와 염색이 약한 세포는 오차가 발생할 수 있습니다. 호염기구의 과립은 핵이 아니며 핵을 가릴 수 있습니다. 단핵구를 포함한 백혈구의 종류는 핵 개수 하나로 판정하지 않습니다. 밀집 과립 영역은 실제 세포막보다 좁을 수 있어 경계 차이가 크면 검토가 필요합니다. 종류 분류는 티처블 머신의 직접 예측만 사용합니다. V16에서는 단핵구가 모델 1순위일 때 별도 점수 기준과 기존 청회색 세포질 외곽 단서를 자동 집계 보류에만 사용합니다. 외곽 단서가 없는 것은 단핵구가 아니란 증거가 아닙니다. 보류 후보는 미확인으로 남으며 사용자가 확인해야 합니다. 다른 종류로 자동 변경하지 않고 모델 확률이나 순위도 변경하지 않습니다. 단일 모드는 사용자가 사진당 백혈구 하나임을 확인한 경우에 한해 원본을 모델에 전달합니다. 다중 모드에서는 세포 윤곽이 불확실하면 별도로 확인해야 집계됩니다. 점수는 모델의 출력값이며 독립 평가 정확도가 아닙니다. 분류 신뢰도는 정확도를 보장하지 않습니다. 연구자가 후보와 종류를 확인해야 하며 임상 진단용으로 사용하지 마세요.</section>
+<section><h2>정상 말초혈액 백혈구 5종 형태 확인 기준</h2>
+<p><small>Wright–Giemsa 계열 염색의 전형적 특징입니다. 세포 변이·염색·배율에 따라 다를 수 있습니다. 아래는 연구자의 수동 확인 기준이며, 픽셀 수치나 모델 점수와 같지 않습니다.</small></p>
+<table><thead><tr><th>종류</th><th>핵</th><th>세포질과 과립</th></tr></thead><tbody>
+<tr><td>호중구 (NE, BNE, SNE)</td><td>성숙 분절형은 보통 2~5엽, 띠형은 C/S자형의 비분절핵. 염색질은 조밀함.</td><td>옅은 분홍색 세포질과 미세한 과립.</td></tr>
+<tr><td>호산구 (EO)</td><td>보통 2엽, 조밀한 염색질.</td><td>굵은 적주황색 과립이 특징.</td></tr>
+<tr><td>림프구 (LY)</td><td>보통 둥글고 조밀한 핵.</td><td>작은 림프구는 좁은 청색 세포질. 큰/반응성 림프구는 변이가 있음.</td></tr>
+<tr><td>단핵구 (MO)</td><td>접힘·함입·신장형 등 불규칙한 핵, 비교적 섬세한 염색질.</td><td>대체로 넓은 회청색 세포질, 미세한 아주르 과립. 공포는 있을 수도 없을 수도 있음. 보통 12~20 μm.</td></tr>
+<tr><td>호염기구 (BA)</td><td>분엽핵이 굵은 과립에 가려질 수 있음.</td><td>굵고 진한 청자색 과립. 염색 과정에서 과립 일부가 소실될 수도 있음.</td></tr>
+</tbody></table>
+<p><small>형태 참고: 미국혈액학회(ASH) Image Bank —
+<a href="https://imagebank.hematology.org/image/60395/segmented-neutrophil" target="_blank" rel="noopener">분절호중구</a> ·
+<a href="https://imagebank.hematology.org/image/60397/band-neutrophil" target="_blank" rel="noopener">띠호중구</a> ·
+<a href="https://imagebank.hematology.org/atlas/60934" target="_blank" rel="noopener">호산구</a> ·
+<a href="https://imagebank.hematology.org/image/60511/lymphocyte" target="_blank" rel="noopener">림프구</a> ·
+<a href="https://imagebank.hematology.org/image/60935/monocyte" target="_blank" rel="noopener">단핵구</a> ·
+<a href="https://imagebank.hematology.org/image/60504" target="_blank" rel="noopener">호염기구</a>.</small></p>
+</section></main><script>
+const $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d');let model=null,labels=[],photos=[],index=0,busy=false,start=null,edit=null;const tr=s=>{let k=String(s).toLowerCase().trim().replace(/s$/,'').replace(/[ _-]/g,'');return ({neutrophil:'호중구',bandneutrophil:'호중구',segmentedneutrophil:'호중구',ne:'호중구',neu:'호중구',bne:'호중구',sne:'호중구',eosinophil:'호산구',eo:'호산구',eos:'호산구',basophil:'호염기구',ba:'호염기구',baso:'호염기구',lymphocyte:'림프구',ly:'림프구',lym:'림프구',monocyte:'단핵구',mo:'단핵구',mon:'단핵구',wbc:'백혈구',platelet:'혈소판',erythrocyte:'적혈구',redbloodcell:'적혈구',rbc:'적혈구',background:'배경',other:'기타',unknown:'미확인'})[k]||s};function status(s){$('status').textContent=s}function lock(v){busy=v;$('dropzone').setAttribute('aria-busy',String(v));$('modelDropzone').setAttribute('aria-busy',String(v));for(const id of ['load','modelFiles','files','detect','prev','next','reset','scanMode','threshold','moThreshold','moReview','sens'])$(id).disabled=v;$('loadLocal').disabled=v||!pendingModelFiles.length}function base(){return photos[index]}function makeCanvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c}function crop(p,b){let c=makeCanvas(224,224),x=c.getContext('2d'),side=Math.max(b.w,b.h);x.fillStyle='#fff';x.fillRect(0,0,224,224);x.drawImage(p.img,b.x+b.w/2-side/2,b.y+b.h/2-side/2,side,side,0,0,224,224);return c}function scaledBox(b,s){let w=b.w*s,h=b.h*s;return {x:b.x+(b.w-w)/2,y:b.y+(b.h-h)/2,w,h};}
+// Only the Teachable Machine output determines type; review may withhold counting, never relabel.
+function scoreThreshold(value,fallback){
+ let n=Number(value);return String(value).trim()===''||!Number.isFinite(n)?fallback:Math.max(0,Math.min(100,n))/100;
+}
+function resolveClassification(predictions,threshold,policy={}){
+ let ranked=predictions.filter(x=>typeof x.className==='string'&&Number.isFinite(x.probability)).slice().sort((a,b)=>b.probability-a.probability);
+ if(!ranked.length)throw Error('티처블 머신 예측 결과가 없습니다.');
+ let raw=ranked[0],next=ranked[1],type=tr(raw.className),nonWbc=['적혈구','혈소판','배경','기타','미확인'].includes(type),choice='',reason='';
+ let isMO=type==='단핵구',effective=isMO?Math.max(threshold,policy.moThreshold??.85):threshold;
+ // Existing cell-outline evidence is not a direct cytoplasm measurement or a diagnostic rule.
+ // Absence of evidence triggers review only; no score adjustment, priority or alternative class.
+ let reviewMO=isMO&&policy.moReview===true&&policy.cytoplasmEvidence!==true;
+ let reasons=[];
+ if(raw.probability<effective)reasons.push(isMO?'단핵구 자동 집계 점수 기준 미달 ('+Math.round(effective*100)+'% 이상 필요)':'티처블 머신 점수 기준 미달');
+ if(reviewMO)reasons.push(policy.denseStain?'밀집 청자색 염색 영역 · 핵/굵은 과립/세포질 구분 확인 필요':'청회색 세포질 외곽 단서 부족 · 실제 세포질 확인 필요');
+ if(reasons.length)reason=reasons.join(' · ')+' · 종류 확인 필요';
+ else if(nonWbc){choice='__exclude';reason='티처블 머신이 비백혈구로 분류';}
+ else{choice=raw.className;reason=isMO?'티처블 머신 1순위 예측 · 단핵구 자동 집계 기준 충족':'티처블 머신 1순위 예측';}
+ return {raw,next,choice,reason,ranked,effective,reviewMO};
+}
+async function classify(p,b){
+ let cellBox=b.bounds?.w>2&&b.bounds?.h>2?scaledBox(b.bounds,!b.manual&&b.method?.includes("밀집 청자색")?1.65:1.15):b,c=crop(p,cellBox);
+ let input=b.single&&!b.manual?p.img:c;
+ let predictions=await model.predict(input);
+ let t=scoreThreshold($('threshold').value,.70);
+ let r=resolveClassification(predictions,t,{moThreshold:scoreThreshold($('moThreshold').value,.85),moReview:$('moReview').checked,
+  cytoplasmEvidence:!b.manual&&b.method?.includes('연속된 청회색 세포질 외곽'),
+  denseStain:!b.manual&&b.method?.includes('밀집 청자색')});
+ b.pred=r.raw.className;b.conf=r.raw.probability;b.choice=r.choice;b.modelChoice=r.choice;b.reason=r.reason;b.predictions=r.ranked;
+ b.second=r.next?tr(r.next.className)+' '+(r.next.probability*100).toFixed(1)+'%':'없음';
+ if(r.next&&['호염기구','단핵구'].includes(tr(r.raw.className))&&['호염기구','단핵구'].includes(tr(r.next.className))&&tr(r.raw.className)!==tr(r.next.className)&&r.raw.probability-r.next.probability<.15)b.reason+=' · 호염기구/단핵구 모델 점수 근접 (15%p 미만)';
+ b.classificationReason=b.reason;b.thumb=c.toDataURL();b.inputMode=b.single&&!b.manual?'원본 사진':!b.manual&&b.method?.includes('밀집 청자색')?'과립 주변 세포질 포함 확대':'세포 전체 확대';return b;
+}
+function candidates(p){
+const W=p.img.width,H=p.img.height,c=makeCanvas(W,H),ctx=c.getContext('2d');ctx.drawImage(p.img,0,0);const d=ctx.getImageData(0,0,W,H).data;return findCellsV14(d,W,H,Number($('sens').value),p.mode==='single');}
+function findNuclei(d,W,H,t,merge=true){
+const n=W*H,m=new Uint8Array(n),q=new Int32Array(n),parts=[];
+// Require blue-purple chroma, or bright lavender nuclear stain. Red-purple and central pallor are not nuclear evidence.
+const strong=Math.max(12,22+(t-20)*.35), pale=Math.max(1,2+(t-20)*.1);
+function nuclear(j){let r=d[j],g=d[j+1],b=d[j+2];return (b-r>=strong&&b-g>=25&&b>90&&r+g+b>230)||(r>=195&&b>=215&&b-r>=pale&&b-g>=35&&r-g>=25);}
+for(let i=0;i<n;i++)m[i]=nuclear(i*4)?1:0;
+for(let i=0;i<n;i++){if(!m[i])continue;let a=0,z=1,l=W,r=0,u=H,v=0,sx=0,sy=0;q[0]=i;m[i]=0;while(a<z){let j=q[a++],x=j%W,y=(j/W)|0;sx+=x;sy+=y;l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);v=Math.max(v,y);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){let X=x+dx,Y=y+dy;if(X<0||Y<0||X>=W||Y>=H)continue;let k=Y*W+X;if(m[k]){m[k]=0;q[z++]=k}}}let w=r-l+1,h=v-u+1;if(z<Math.max(35,Math.min(W,H)**2*.00010)||w<4||h<4||z/(w*h)<.25||Math.max(w/h,h/w)>4)continue;let inner=0,total=0;for(let y=Math.ceil(u+h*.25);y<=Math.floor(v-h*.25);y++)for(let x=Math.ceil(l+w*.25);x<=Math.floor(r-w*.25);x++){let j=4*(y*W+x);total++;if(nuclear(j))inner++;}if(total&&inner/total<.15)continue;parts.push({l,r,u,v,z,x:sx/z,y:sy/z});}
+// Merge nearby nuclear lobes before counting cells.
+parts.sort((a,b)=>b.z-a.z);let groups=[];if(!merge)return parts.map(g=>{let side=Math.max(16,Math.max(g.r-g.l+1,g.v-g.u+1)*1.65);return {x:(g.l+g.r-side)/2,y:(g.u+g.v-side)/2,w:side,h:side};});for(let p of parts){let g=groups.find(g=>Math.hypot(g.x-p.x,g.y-p.y)<1.05*Math.max(g.r-g.l+1,g.v-g.u+1,p.r-p.l+1,p.v-p.u+1));if(g){g.x=(g.x*g.z+p.x*p.z)/(g.z+p.z);g.y=(g.y*g.z+p.y*p.z)/(g.z+p.z);g.z+=p.z;g.l=Math.min(g.l,p.l);g.r=Math.max(g.r,p.r);g.u=Math.min(g.u,p.u);g.v=Math.max(g.v,p.v);}else groups.push({...p});}
+return groups.map(g=>{let side=Math.max(16,Math.max(g.r-g.l+1,g.v-g.u+1)*1.65);return {x:(g.l+g.r-side)/2,y:(g.u+g.v-side)/2,w:side,h:side};});}
+// Image-level reference from compact, red-purple non-nuclear objects.
+function cellComponents(d,W,H,accept,minArea=20){
+ const n=W*H,m=new Uint8Array(n),q=new Int32Array(n),out=[];
+ for(let i=0;i<n;i++)m[i]=accept(i*4)?1:0;
+ for(let i=0;i<n;i++)if(m[i]){
+  let a=0,z=1,l=W,r=0,u=H,v=0,sx=0,sy=0;q[0]=i;m[i]=0;
+  while(a<z){let j=q[a++],x=j%W,y=(j/W)|0;l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);v=Math.max(v,y);sx+=x;sy+=y;
+  for(let k of [x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(k>=0&&m[k]){m[k]=0;q[z++]=k;}}
+  if(z>=minArea)out.push({l,r,u,v,z,x:sx/z,y:sy/z,w:r-l+1,h:v-u+1});
+ }
+ return out;
+}
+function redCellScale(d,W,H){
+ let hist=new Uint32Array(256);for(let i=0;i<W*H;i+=4)hist[d[i*4+1]]++;let total=hist.reduce((a,b)=>a+b,0),sum=0,bg=255;for(let g=0;g<256;g++){sum+=hist[g];if(sum>=total*.80){bg=g;break;}}
+ let objs=cellComponents(d,W,H,j=>{let r=d[j],g=d[j+1],b=d[j+2];return r>=b-3&&r-g>=9&&b-g>=-8&&g>=50&&g<bg-13;},Math.max(40,Math.min(W,H)**2*.00006));
+ let usable=objs.filter(o=>o.l>0&&o.u>0&&o.r<W-1&&o.v<H-1&&o.w/o.h>.55&&o.w/o.h<1.8&&o.z/(o.w*o.h)>.22&&Math.min(o.w,o.h)>=Math.max(6,Math.min(W,H)*.012)&&Math.max(o.w,o.h)<Math.min(W,H)*.36);
+ let diam=usable.map(o=>Math.sqrt(o.w*o.h)).sort((a,b)=>a-b);
+ // modal size cluster, resisting tiny specks and clumps; no absolute pixel diameter.
+ let best=[];for(let x of diam){let a=diam.filter(y=>y>=x*.77&&y<=x*1.30);if(a.length>best.length||(a.length===best.length&&a[Math.floor(a.length/2)]>best[Math.floor(best.length/2)]))best=a;}
+ return {diam:best.length>=3?best[Math.floor(best.length/2)]:null,count:best.length};
+}
+function estimateCellOutline(d,W,H,b,ref){
+ const cx=b.x+b.w/2,cy=b.y+b.h/2,nuc=b.w/1.65;
+ let D=ref.diam||nuc, hist=new Uint32Array(256),rad=Math.max(D*2,nuc*1.65);
+ for(let y=Math.max(0,Math.floor(cy-rad));y<=Math.min(H-1,Math.ceil(cy+rad));y+=2)for(let x=Math.max(0,Math.floor(cx-rad));x<=Math.min(W-1,Math.ceil(cx+rad));x+=2)hist[d[4*(y*W+x)+1]]++;
+ let n=hist.reduce((a,b)=>a+b,0),sum=0,bg=255;for(let g=0;g<256;g++){sum+=hist[g];if(sum>=n*.82){bg=g;break;}}
+ function stained(x,y){x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=W||y>=H)return false;let j=4*(y*W+x),r=d[j],g=d[j+1],b=d[j+2];return g<bg-10&&g>=0&&(b-g>8||r-g>14)&&r+g+b>90;}
+ let radii=[],resolved=0,M=48,limit=Math.max(D*1.25,nuc*1.05),step=Math.max(1,Math.min(2,D/35)),gap=Math.max(2,D*.075);
+ for(let i=0;i<M;i++){let ang=2*Math.PI*i/M,dx=Math.cos(ang),dy=Math.sin(ang),last=0,seen=false,miss=0,found=false;
+ for(let r=0;r<=limit;r+=step){
+   if(stained(cx+r*dx,cy+r*dy)){seen=true;last=r;miss=0;}
+   else if(seen){miss+=step;if(miss>=gap){found=true;break;}}
+   else if(r>nuc*.45)break;
+ }
+ if(found)resolved++;radii.push(last);}
+ // Median filter small irregularities; do not create a boundary from gaps.
+ let clean=radii.map((_,i)=>[radii[(i+M-1)%M],radii[i],radii[(i+1)%M]].sort((a,b)=>a-b)[1]);
+ let points=clean.map((r,i)=>({x:cx+r*Math.cos(2*Math.PI*i/M),y:cy+r*Math.sin(2*Math.PI*i/M)}));
+ let area=0;for(let i=0;i<M;i++){let p=points[i],q=points[(i+1)%M];area+=p.x*q.y-p.y*q.x;}area=Math.abs(area)/2;
+ const diameter=2*Math.sqrt(area/Math.PI),ratio=ref.diam?diameter/ref.diam:null,coverage=resolved/M;
+ let sorted=[...clean].sort((a,b)=>a-b),sym=sorted[Math.floor(M*.15)]/Math.max(1,sorted[Math.floor(M*.85)]);
+ let minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
+ const reject=ratio!==null&&ratio<.78&&coverage>=.65;
+ const review=!reject&&(ratio===null||ratio<.88||coverage<.65||sym<.27);
+ return {...b,outline:points,diameter,ratio,coverage,sym,reject,review,bounds:{x:minX,y:minY,w:maxX-minX,h:maxY-minY}};
+}
+// Pixel-based outer contour: connected foreground, enclosed-hole repair,
+// and actual lattice boundary tracing. The old radial scan is only an ROI prior.
+function refineBoundary(d,W,H,b,ref){
+ const coarse=estimateCellOutline(d,W,H,b,ref),D=ref.diam||b.w/1.65;
+ const cx=b.x+b.w/2,cy=b.y+b.h/2,M=coarse.outline.length;
+ const rays=coarse.outline.map(p=>Math.hypot(p.x-cx,p.y-cy));
+ const maxR=Math.max(...rays)+Math.max(3,D*.12),minR=Math.min(b.w*.19,D*.35);
+ const x0=Math.max(0,Math.floor(cx-maxR-3)),y0=Math.max(0,Math.floor(cy-maxR-3)),x1=Math.min(W-1,Math.ceil(cx+maxR+3)),y1=Math.min(H-1,Math.ceil(cy+maxR+3)),w=x1-x0+1,h=y1-y0+1,n=w*h;
+ const hist=new Uint32Array(256);
+ for(let y=Math.max(0,Math.floor(cy-maxR-D*.5));y<Math.min(H,cy+maxR+D*.5);y+=2)for(let x=Math.max(0,Math.floor(cx-maxR-D*.5));x<Math.min(W,cx+maxR+D*.5);x+=2)hist[d[4*(y*W+x)+1]]++;
+ let tot=hist.reduce((s,v)=>s+v,0),sum=0,bg=255;for(let i=0;i<256;i++){sum+=hist[i];if(sum>=tot*.82){bg=i;break;}}
+ let mask=new Uint8Array(n),allowed=new Uint8Array(n),q=new Int32Array(n);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  let dx=x+x0-cx,dy=y+y0-cy,ang=(Math.atan2(dy,dx)+2*Math.PI)%(2*Math.PI),f=ang*M/(2*Math.PI),k=Math.floor(f),rr=rays[k]*(1-(f-k))+rays[(k+1)%M]*(f-k),dist=Math.hypot(dx,dy),idx=y*w+x,j=4*((y+y0)*W+x+x0),r=d[j],g=d[j+1],bl=d[j+2];
+  // ROI constraint prevents flood fill running into remote red cells.
+  if(dist>Math.max(minR,rr+Math.max(2,D*.07)))continue;allowed[idx]=1;
+  if(g<bg-10&&(bl-g>8||r-g>14)&&r+g+bl>90)mask[idx]=1;
+ }
+ // Close narrow stain gaps without merging remote objects.
+ let rad=Math.max(1,Math.min(3,Math.round(D*.035))),dilate=new Uint8Array(n),closed=new Uint8Array(n);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;if(!allowed[i])continue;outer:for(let dy=-rad;dy<=rad;dy++)for(let dx=-rad;dx<=rad;dx++){if(dx*dx+dy*dy>rad*rad)continue;let X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&mask[Y*w+X]){dilate[i]=1;break outer;}}}
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;if(!dilate[i])continue;let yes=true;outer:for(let dy=-rad;dy<=rad;dy++)for(let dx=-rad;dx<=rad;dx++){if(dx*dx+dy*dy>rad*rad)continue;let X=x+dx,Y=y+dy;if(X<0||X>=w||Y<0||Y>=h||!dilate[Y*w+X]){yes=false;break outer;}}closed[i]=yes||mask[i]?1:0;}
+ let seed=-1,best=Infinity;for(let i=0;i<n;i++)if(closed[i]){let x=i%w+x0,y=(i/w|0)+y0,j=4*(y*W+x),r=d[j],g=d[j+1],bl=d[j+2];if(bl-g<18||bl<r-3)continue;let dist=(x-cx)**2+(y-cy)**2;if(dist<best){best=dist;seed=i;}}
+ if(seed<0)return {...coarse,review:true,edgeSupport:0,method:'외곽 후보 확인 필요'};
+ let filled=new Uint8Array(n),a=0,z=1;q[0]=seed;filled[seed]=1;
+ const neighbors=i=>[i%w>0?i-1:-1,i%w<w-1?i+1:-1,i>=w?i-w:-1,i<n-w?i+w:-1];
+ while(a<z){let i=q[a++];for(let k of neighbors(i))if(k>=0&&closed[k]&&!filled[k]){filled[k]=1;q[z++]=k;}}
+
+ // Sever thin stained bridges (e.g. adjacent red cells), preserve the central
+ // region, then restore its original edge pixels. Never expand beyond it.
+ let rr=Math.max(2,Math.min(10,Math.round(D*.09))),eroded=new Uint8Array(n),central=new Uint8Array(n),offsets=[];
+ for(let dy=-rr;dy<=rr;dy++)for(let dx=-rr;dx<=rr;dx++)if(dx*dx+dy*dy<=rr*rr)offsets.push([dx,dy]);
+ for(let y=rr;y<h-rr;y++)for(let x=rr;x<w-rr;x++){let i=y*w+x;if(!filled[i])continue;let ok=true;for(let [dx,dy] of offsets)if(!filled[(y+dy)*w+x+dx]){ok=false;break;}if(ok)eroded[i]=1;}
+ let center=-1,md=Infinity;for(let i=0;i<n;i++)if(eroded[i]){let ds=(i%w+x0-cx)**2+((i/w|0)+y0-cy)**2;if(ds<md){md=ds;center=i;}}
+ if(center>=0){a=0;z=1;q[0]=center;central[center]=1;while(a<z){let i=q[a++];for(let k of neighbors(i))if(k>=0&&eroded[k]&&!central[k]){central[k]=1;q[z++]=k;}}
+ let restored=new Uint8Array(n);for(let i=0;i<n;i++)if(central[i]){let x=i%w,y=i/w|0;for(let [dx,dy] of offsets){let X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&filled[Y*w+X])restored[Y*w+X]=1;}}filled=restored;}
+ // Fill enclosed nucleus gaps, not open gaps between cells.
+ let outside=new Uint8Array(n);a=0;z=0;for(let i=0;i<n;i++)if(!filled[i]&&(i<w||i>=n-w||i%w===0||i%w===w-1)){outside[i]=1;q[z++]=i;}
+ while(a<z){let i=q[a++];for(let k of neighbors(i))if(k>=0&&!filled[k]&&!outside[k]){outside[k]=1;q[z++]=k;}}
+ for(let i=0;i<n;i++)if(!outside[i])filled[i]=1;
+ // If weak radial trace spills into adjacent cells, trim only gross
+ // outlying protrusions relative to the mask's robust centre.
+ if(coarse.coverage<.78){
+  let xs=new Uint32Array(w),ys=new Uint32Array(h),count=0;
+  for(let i=0;i<n;i++)if(filled[i]){xs[i%w]++;ys[i/w|0]++;count++;}
+  function med(a){let sum=0;for(let i=0;i<a.length;i++){sum+=a[i];if(sum>=count/2)return i;}return 0;}
+  let mx=med(xs),my=med(ys),rmax=new Float32Array(48);
+  for(let i=0;i<n;i++)if(filled[i]){let dx=i%w-mx,dy=(i/w|0)-my,k=Math.min(47,Math.floor((Math.atan2(dy,dx)+Math.PI)*48/(2*Math.PI)));rmax[k]=Math.max(rmax[k],Math.hypot(dx,dy));}
+  let typical=[...rmax].sort((a,b)=>a-b)[24],cap=typical*1.17;
+  for(let i=0;i<n;i++)if(filled[i]&&Math.hypot(i%w-mx,(i/w|0)-my)>cap)filled[i]=0;
+ }
+ return maskToCell(d,W,H,{...coarse,mask:filled,x0,y0,mw:w,mh:h,bg},ref);
+}
+function maskToCell(d,W,H,b,ref){
+ let {mask,x0,y0,mw:w,mh:h,bg}=b,area=0,edges=new Map(),edgeN=0,supported=0,clipped=0;
+ const at=(x,y)=>y*(w+1)+x, add=(x,y,X,Y,ix,iy,ox,oy)=>{
+  let a=at(x,y),k=at(X,Y);if(!edges.has(a))edges.set(a,[]);edges.get(a).push(k);edgeN++;
+  let gx=ix+x0,gy=iy+y0,GX=ox+x0,GY=oy+y0;
+  if(GX<0||GY<0||GX>=W||GY>=H){clipped++;return;}
+  let j=4*(gy*W+gx),t=4*(GY*W+GX);
+  let contrast=Math.abs(d[j]-d[t])+Math.abs(d[j+1]-d[t+1])+Math.abs(d[j+2]-d[t+2]);
+  if(contrast>=18||d[t+1]>=bg-9)supported++;
+ };
+ let minX=w,minY=h,maxX=0,maxY=0;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x]){
+  area++;minX=Math.min(minX,x);maxX=Math.max(maxX,x+1);minY=Math.min(minY,y);maxY=Math.max(maxY,y+1);
+  if(y===0||!mask[(y-1)*w+x])add(x,y,x+1,y,x,y,x,y-1);
+  if(x===w-1||!mask[y*w+x+1])add(x+1,y,x+1,y+1,x,y,x+1,y);
+  if(y===h-1||!mask[(y+1)*w+x])add(x+1,y+1,x,y+1,x,y,x,y+1);
+  if(x===0||!mask[y*w+x-1])add(x,y+1,x,y,x,y,x-1,y);
+ }
+ let loops=[];while(edges.size){let start=edges.keys().next().value,cur=start,loop=[],steps=0;do{
+  loop.push({x:x0+cur%(w+1),y:y0+Math.floor(cur/(w+1))});let dest=edges.get(cur);if(!dest?.length)break;let next=dest.pop();if(!dest.length)edges.delete(cur);cur=next;
+ }while(cur!==start&&++steps<=edgeN);if(cur===start)loops.push(loop);}
+ let poly=loops.sort((a,b)=>b.length-a.length)[0]||b.outline;
+ let diameter=2*Math.sqrt(area/Math.PI),ratio=ref.diam?diameter/ref.diam:null,edgeSupport=supported/Math.max(1,edgeN-clipped),coverage=b.coverage??0;
+ // Missing edges aren't silently considered detected.
+ let reject=ratio!==null&&ratio<.78&&edgeSupport>=.45&&clipped===0;
+ let review=!reject&&(ratio===null||ratio<.88||edgeSupport<.65||coverage<.65||clipped>0||area===0);
+ return {...b,outline:poly,diameter,ratio,edgeSupport,area,reject,review,method:'연결 영역 외곽 추적',bounds:{x:x0+minX,y:y0+minY,w:maxX-minX,h:maxY-minY}};
+}
+function overlapCells(a,b){
+ if(!a.mask||!b.mask)return 0;let n=0;
+ for(let y=Math.max(a.y0,b.y0);y<Math.min(a.y0+a.mh,b.y0+b.mh);y++)for(let x=Math.max(a.x0,b.x0);x<Math.min(a.x0+a.mw,b.x0+b.mw);x++)if(a.mask[(y-a.y0)*a.mw+x-a.x0]&&b.mask[(y-b.y0)*b.mw+x-b.x0])n++;
+ return n;
+}
+function redCellScale11(d,W,H){
+ const minDim=Math.min(W,H);let hist=new Uint32Array(256);
+ for(let i=0;i<W*H;i+=4)hist[d[i*4+1]]++;
+ let total=hist.reduce((a,b)=>a+b,0),sum=0,bg=255;for(let g=0;g<256;g++){sum+=hist[g];if(sum>=total*.80){bg=g;break;}}
+ let best=null;
+ for(let offset of [8,14,22,32]){
+  let objs=cellComponents(d,W,H,j=>{let r=d[j],g=d[j+1],b=d[j+2];return r>=b-6&&r-g>=7&&b-g>=-18&&g>=75&&g<bg-offset;},Math.max(40,minDim**2*.00006));
+  let usable=objs.filter(o=>o.l>0&&o.u>0&&o.r<W-1&&o.v<H-1&&o.w/o.h>.55&&o.w/o.h<1.8&&o.z/(o.w*o.h)>.20&&Math.min(o.w,o.h)>=Math.max(8,minDim*.012)&&Math.max(o.w,o.h)<minDim*.42);
+  let diam=usable.map(o=>Math.sqrt(o.w*o.h)).sort((a,b)=>a-b);
+  for(let x of diam){let a=diam.filter(y=>y>=x*.78&&y<=x*1.28);if(a.length<3)continue;
+   let med=a[a.length>>1],score=a.length*Math.pow(med,.85);
+   if(!best||score>best.score)best={diam:med,count:a.length,score};
+  }
+ }
+ return best||{diam:null,count:0};
+}
+
+function findCellsV14(d,W,H,t,single=false){
+ // Detect raw blue-purple nuclear seeds, never infer a WBC from a red-cell hollow center.
+ let raw=findNuclei(d,W,H,t,false);const r0=redCellScale(d,W,H),r1=redCellScale11(d,W,H);
+ let ref=r1.diam?r1:r0;
+ const biggest=raw[0]?.w/1.65||0;
+ // A few tiny stain fragments cannot establish an RBC scale when a much larger nuclear region exists.
+ if(ref.diam&&biggest>ref.diam*3.3)ref={diam:null,count:0};
+ if(r0.diam&&(!ref.diam||ref.diam>r0.diam*1.6)&&r0.diam>=biggest/3.3)ref=r0;
+ raw=addGranuleSeeds(d,W,H,ref,raw);
+ if(!raw.length)return {boxes:[],ref,rejected:0};
+ if(single){
+  // Explicit user-selected one-cell crop mode: choose central strong nucleus, not total number of guesses.
+  let seed=[...raw].sort((a,b)=>{
+   const score=o=>o.w**2/(1+4*((o.x+o.w/2-W/2)**2+(o.y+o.h/2-H/2)**2)/(Math.min(W,H)**2));
+   return score(b)-score(a);
+  })[0];
+  let c=refineBoundary14(d,W,H,seed,ref);
+  // Do not silently fall back to whole-image classification when no credible cell is located.
+  if(c.reject&&ref.diam&&seed.w/1.65<ref.diam*.45)return {boxes:[],ref,rejected:raw.length};
+  c.single=true;c.reject=false;c.method='단일 세포 사진 · '+(c.method||'중앙 염색 후보');return {boxes:[c],ref,rejected:Math.max(0,raw.length-1)};
+ }
+ let out=[],rejected=0;
+ for(let b of raw){let c=refineBoundary14(d,W,H,b,ref);if(b.granuleSeed)c.review=true;if(c.reject){rejected++;continue;}out.push(c);}
+ // Use whole-cell mask overlap to unite nuclear fragments. Small satellite seeds
+ // within a large mask must not turn granules into additional cells.
+ let kept=[];
+ for(let b of out){let match=kept.find(k=>{
+  const ov=overlapCells(k,b)/Math.max(1,Math.min(k.area||0,b.area||0)),dist=Math.hypot(k.x+k.w/2-b.x-b.w/2,k.y+k.h/2-b.y-b.h/2),D=ref.diam||Math.max(k.diameter,b.diameter)*.58,relative=Math.min(k.w,b.w)/Math.max(k.w,b.w);
+  return (ov>.68&&dist<D*1.0)||(ov>.5&&relative<.45&&dist<Math.max(k.diameter,b.diameter)*.80)||(ov>.88&&relative<.65);
+ });
+ if(match){const tight=o=>o.method==='밀집 청자색 염색 영역 외곽',cool=o=>o.method==='연속된 청회색 세포질 외곽';if((tight(b)&&!tight(match)&&!cool(match)&&b.area>match.area*.35)||(b.area>match.area*1.2&&b.w>match.w*.65&&!(tight(match)&&!tight(b))))kept[kept.indexOf(match)]=b;rejected++;}else kept.push(b);}
+ // Reject tiny independent stain bodies and image-edge fragments; retain uncertain full cells for review.
+ const largest=kept.reduce((a,b)=>b.diameter>a.diameter?b:a,{diameter:0,w:0});
+ kept=kept.filter(c=>{
+  const cx=c.x+c.w/2,cy=c.y+c.h/2,D=ref.diam,seed=c.w/1.65,edge=Math.min(cx,cy,W-cx,H-cy);
+  const tiny=D&&seed<D*.27&&(c.ratio<1.0||c.edgeSupport<.8);
+  const edgeFragment=D&&edge<D*.30&&(c.ratio<.95||c.review);
+  const speckNoScale=!D&&largest.method==='연속된 청회색 세포질 외곽'&&largest.diameter>0&&c!==largest&&c.diameter<largest.diameter*.20&&c.w<largest.w*.25;
+  if(tiny||edgeFragment||speckNoScale){rejected++;return false;}return true;
+ });
+ for(let i=0;i<kept.length;i++)for(let j=i+1;j<kept.length;j++){let a=kept[i],b=kept[j],ov=overlapCells(a,b);if(!ov)continue;
+  let frac=ov/Math.max(1,Math.min(a.area,b.area));
+  for(let y=Math.max(a.y0,b.y0);y<Math.min(a.y0+a.mh,b.y0+b.mh);y++)for(let x=Math.max(a.x0,b.x0);x<Math.min(a.x0+a.mw,b.x0+b.mw);x++){let ia=(y-a.y0)*a.mw+x-a.x0,ib=(y-b.y0)*b.mw+x-b.x0;if(a.mask[ia]&&b.mask[ib]){
+   let da=(x-a.x-a.w/2)**2+(y-a.y-a.h/2)**2,db=(x-b.x-b.w/2)**2+(y-b.y-b.h/2)**2;if(da<=db)b.mask[ib]=0;else a.mask[ia]=0;
+  }}
+  kept[i]=maskToCell(d,W,H,a,ref);kept[j]=maskToCell(d,W,H,b,ref);if(frac>.08){kept[i].review=kept[j].review=true;kept[i].method=kept[j].method='접촉 경계 분리 · 확인 필요';}
+ }
+ let boxes=kept.filter(c=>!c.reject&&c.area>0);rejected+=kept.length-boxes.length;
+ return {boxes,ref,rejected};
+}
+
+// Optional chromatic foreground segmentation. Used only for continuous
+// gray/blue cytoplasm against a warmer surrounding field; not a cell-type rule.
+function coolEnvelope(d,W,H,b,ref,coarse){
+ const cx=b.x+b.w/2,cy=b.y+b.h/2,nuc=b.w/1.65,D=ref.diam||nuc*.65;
+ const radius=Math.max(nuc*1.2,D*1.35),x0=Math.max(0,Math.floor(cx-radius)),y0=Math.max(0,Math.floor(cy-radius)),x1=Math.min(W,Math.ceil(cx+radius)),y1=Math.min(H,Math.ceil(cy+radius)),w=x1-x0,h=y1-y0,n=w*h;
+ if(n<30)return null;
+ let hist=new Uint32Array(511),count=0,green=new Uint32Array(256);
+ for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){if(Math.hypot(x+x0-cx,y+y0-cy)<Math.max(nuc*.55,D*.6))continue;let j=4*((y+y0)*W+x+x0);if(d[j]+d[j+1]+d[j+2]<230)continue;hist[d[j+2]-d[j]+255]++;green[d[j+1]]++;count++;}
+ if(!count)return null;let total=0,med=0;for(let i=0;i<511;i++){total+=hist[i];if(total>=count/2){med=i-255;break;}}
+ // If field is not warmer than blue-gray cytoplasm, do not use this channel.
+ if(med>-28)return null;let gs=0,bg=235;for(let i=0;i<256;i++){gs+=green[i];if(gs>=count*.82){bg=i;break;}}
+ let cut=Math.max(-26,med+17),mask=new Uint8Array(n);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let j=4*((y+y0)*W+x+x0),r=d[j],g=d[j+1],bl=d[j+2];if(bl-r>=cut&&bl-g>=9&&r+g+bl>100)mask[y*w+x]=1;}
+ // Close tiny intergranular gaps. A single connected area may contain multiple nuclear lobes.
+ let rad=Math.max(1,Math.min(4,Math.round(D*.035))),dil=new Uint8Array(n),closed=new Uint8Array(n),offsets=[];
+ for(let dy=-rad;dy<=rad;dy++)for(let dx=-rad;dx<=rad;dx++)if(dx*dx+dy*dy<=rad*rad)offsets.push([dx,dy]);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){for(let [dx,dy] of offsets){let X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&mask[Y*w+X]){dil[y*w+x]=1;break;}}}
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;if(mask[i]){closed[i]=1;continue;}if(!dil[i])continue;let ok=true;for(let [dx,dy] of offsets){let X=x+dx,Y=y+dy;if(X<0||X>=w||Y<0||Y>=h||!dil[Y*w+X]){ok=false;break}}if(ok)closed[i]=1;}
+ let seed=-1,dist=Infinity;for(let i=0;i<n;i++)if(closed[i]){let x=i%w+x0,y=(i/w|0)+y0,j=4*(y*W+x);if(d[j+2]-d[j]<5||d[j+2]-d[j+1]<22)continue;let ds=(x-cx)**2+(y-cy)**2;if(ds<dist){dist=ds;seed=i;}}
+ if(seed<0)return null;
+ let q=new Int32Array(n),areaMask=new Uint8Array(n),a=0,z=1;q[0]=seed;areaMask[seed]=1;
+ const neighbors=i=>[i%w>0?i-1:-1,i%w<w-1?i+1:-1,i>=w?i-w:-1,i<n-w?i+w:-1];
+ while(a<z){let i=q[a++];for(let k of neighbors(i))if(k>=0&&closed[k]&&!areaMask[k]){areaMask[k]=1;q[z++]=k;}}
+ let pale=0,dark=0,area=z,bluePale=0;for(let k=0;k<z;k++){let i=q[k],j=4*((y0+(i/w|0))*W+x0+i%w);if(d[j+1]>=100&&d[j+2]-d[j]>=cut&&d[j+2]-d[j+1]>=12){pale++;if(d[j+2]-d[j]>=-8)bluePale++;}if(d[j+1]<145&&d[j+2]-d[j]>=10&&d[j+2]-d[j+1]>=35)dark++;}
+ // Require substantive continuous pale cytoplasm; a dark nuclear island alone isn't sufficient.
+ if(bluePale/Math.max(1,pale)<.68||pale/Math.max(1,area)<.22||dark/Math.max(1,area)<.10||area<Math.max(60,coarse.area*.38))return null;
+ // Fill fully enclosed gaps or vacuoles.
+ const outside=new Uint8Array(n);a=0;z=0;for(let i=0;i<n;i++)if(!areaMask[i]&&(i<w||i>=n-w||i%w===0||i%w===w-1)){outside[i]=1;q[z++]=i}
+ while(a<z){let i=q[a++];for(let k of neighbors(i))if(k>=0&&!areaMask[k]&&!outside[k]){outside[k]=1;q[z++]=k;}}
+ for(let i=0;i<n;i++)if(!outside[i])areaMask[i]=1;
+ let c=maskToCell(d,W,H,{...coarse,mask:areaMask,x0,y0,mw:w,mh:h,bg},ref);
+ if(c.reject||!c.area||c.area>coarse.area*1.5)return null;
+ c.paleRatio=pale/area;c.coolRatio=bluePale/Math.max(1,pale);c.review=c.ratio==null||c.ratio<.88||c.edgeSupport<.72||c.bounds.x<=0||c.bounds.y<=0||c.bounds.x+c.bounds.w>=W||c.bounds.y+c.bounds.h>=H;c.method='연속된 청회색 세포질 외곽';return c;
+}
+
+function refineBoundary14(d,W,H,b,ref){let c=refineBoundary(d,W,H,b,ref);return coolEnvelope(d,W,H,b,ref,c)||darkEnvelope(d,W,H,b,ref,c)||c;}
+
+// Optional chromatic foreground segmentation. Used only for continuous
+// gray/blue cytoplasm against a warmer surrounding field; not a cell-type rule.
+function darkEnvelope(d,W,H,b,ref,coarse){
+ const cx=b.x+b.w/2,cy=b.y+b.h/2,nuc=b.w/1.65,D=ref.diam||nuc*.65;
+ const radius=Math.max(nuc*1.2,D*1.35),x0=Math.max(0,Math.floor(cx-radius)),y0=Math.max(0,Math.floor(cy-radius)),x1=Math.min(W,Math.ceil(cx+radius)),y1=Math.min(H,Math.ceil(cy+radius)),w=x1-x0,h=y1-y0,n=w*h;
+ if(n<30)return null;
+ let hist=new Uint32Array(511),count=0,green=new Uint32Array(256);
+ for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){if(Math.hypot(x+x0-cx,y+y0-cy)<Math.max(nuc*.55,D*.6))continue;let j=4*((y+y0)*W+x+x0);if(d[j]+d[j+1]+d[j+2]<230)continue;hist[d[j+2]-d[j]+255]++;green[d[j+1]]++;count++;}
+ if(!count)return null;let total=0,med=0;for(let i=0;i<511;i++){total+=hist[i];if(total>=count/2){med=i-255;break;}}
+ // If field is not warmer than blue-gray cytoplasm, do not use this channel.
+ if(med>15)return null;let gs=0,bg=235;for(let i=0;i<256;i++){gs+=green[i];if(gs>=count*.82){bg=i;break;}}
+ let cut=Math.min(20,Math.max(-13,med+15)),mask=new Uint8Array(n);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let j=4*((y+y0)*W+x+x0),r=d[j],g=d[j+1],bl=d[j+2];if(bl-r>=cut&&bl-g>=18&&r+g+bl>100)mask[y*w+x]=1;}
+ // Close tiny intergranular gaps. A single connected area may contain multiple nuclear lobes.
+ let rad=Math.max(1,Math.min(7,Math.round(D*.065))),dil=new Uint8Array(n),closed=new Uint8Array(n),offsets=[];
+ for(let dy=-rad;dy<=rad;dy++)for(let dx=-rad;dx<=rad;dx++)if(dx*dx+dy*dy<=rad*rad)offsets.push([dx,dy]);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){for(let [dx,dy] of offsets){let X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&mask[Y*w+X]){dil[y*w+x]=1;break;}}}
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;if(mask[i]){closed[i]=1;continue;}if(!dil[i])continue;let ok=true;for(let [dx,dy] of offsets){let X=x+dx,Y=y+dy;if(X<0||X>=w||Y<0||Y>=h||!dil[Y*w+X]){ok=false;break}}if(ok)closed[i]=1;}
+ let seed=-1,dist=Infinity;for(let i=0;i<n;i++)if(closed[i]){let x=i%w+x0,y=(i/w|0)+y0,j=4*(y*W+x);if(d[j+2]-d[j]<5||d[j+2]-d[j+1]<22)continue;let ds=(x-cx)**2+(y-cy)**2;if(ds<dist){dist=ds;seed=i;}}
+ if(seed<0)return null;
+ let q=new Int32Array(n),areaMask=new Uint8Array(n),a=0,z=1;q[0]=seed;areaMask[seed]=1;
+ const neighbors=i=>[i%w>0?i-1:-1,i%w<w-1?i+1:-1,i>=w?i-w:-1,i<n-w?i+w:-1];
+ while(a<z){let i=q[a++];for(let k of neighbors(i))if(k>=0&&closed[k]&&!areaMask[k]){areaMask[k]=1;q[z++]=k;}}
+ let pale=0,dark=0,area=z,bluePale=0;for(let k=0;k<z;k++){let i=q[k],j=4*((y0+(i/w|0))*W+x0+i%w);if(d[j+1]>=100&&d[j+2]-d[j]>=cut&&d[j+2]-d[j+1]>=12){pale++;if(d[j+2]-d[j]>=-8)bluePale++;}if(d[j+1]<145&&d[j+2]-d[j]>=10&&d[j+2]-d[j+1]>=35)dark++;}
+ // Require substantive continuous pale cytoplasm; a dark nuclear island alone isn't sufficient.
+ if(dark/Math.max(1,area)<.38||area<Math.max(60,coarse.area*.13))return null;
+ // Fill fully enclosed gaps or vacuoles.
+ const outside=new Uint8Array(n);a=0;z=0;for(let i=0;i<n;i++)if(!areaMask[i]&&(i<w||i>=n-w||i%w===0||i%w===w-1)){outside[i]=1;q[z++]=i}
+ while(a<z){let i=q[a++];for(let k of neighbors(i))if(k>=0&&!areaMask[k]&&!outside[k]){outside[k]=1;q[z++]=k;}}
+ for(let i=0;i<n;i++)if(!outside[i])areaMask[i]=1;
+ let c=maskToCell(d,W,H,{...coarse,mask:areaMask,x0,y0,mw:w,mh:h,bg},ref);
+ if(c.reject||!c.area||c.area>coarse.area*1.5||c.area/(c.bounds.w*c.bounds.h)<.48)return null;
+ c.darkRatio=dark/area;c.paleRatio=pale/area;c.coolRatio=bluePale/Math.max(1,pale);c.review=c.ratio==null||c.ratio<.88||c.edgeSupport<.72||c.bounds.x<=0||c.bounds.y<=0||c.bounds.x+c.bounds.w>=W||c.bounds.y+c.bounds.h>=H;c.review=c.review||c.area<coarse.area*.78;c.method='밀집 청자색 염색 영역 외곽';return c;
+}
+
+
+function addGranuleSeeds(d,W,H,ref,seeds){
+ // Coarse density grid identifies compact collections of stain, even when no
+ // individual granule is large enough to be a nuclear seed.
+ const D=ref.diam;if(!D||D<8)return seeds;
+ const step=Math.max(2,Math.round(D*.07)),w=Math.ceil(W/step),h=Math.ceil(H/step),n=w*h;
+ if(n>1500000)return seeds;
+ let a=new Uint16Array(n),cnt=new Uint16Array(n),active=new Uint8Array(n),visited=new Uint8Array(n),q=new Int32Array(n);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){let i=(y/step|0)*w+(x/step|0),j=4*(y*W+x),r=d[j],g=d[j+1],b=d[j+2];cnt[i]++;if(b-r>=12&&b-g>=30&&b>=85&&g<155)a[i]++;}
+ for(let i=0;i<n;i++)if(a[i]/cnt[i]>=.16)active[i]=1;
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let i=y*w+x;if(!active[i]&&a[i]>0&&((active[i-1]&&active[i+1])||(active[i-w]&&active[i+w])))active[i]=1;}
+ let extra=[];
+ for(let i=0;i<n;i++){if(!active[i]||visited[i])continue;let p=0,z=1,l=w,r=0,u=h,v=0,stain=0;q[0]=i;visited[i]=1;
+  while(p<z){let j=q[p++],x=j%w,y=j/w|0;l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);v=Math.max(v,y);stain+=a[j];
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){let X=x+dx,Y=y+dy,k=Y*w+X;if(X>=0&&Y>=0&&X<w&&Y<h&&active[k]&&!visited[k]){visited[k]=1;q[z++]=k;}}
+  }
+  let bw=(r-l+1)*step,bh=(v-u+1)*step,cx=(l+r+1)*step/2,cy=(u+v+1)*step/2;
+  if(Math.min(bw,bh)<D*.75||Math.max(bw,bh)>D*2.8||z*step*step<D*D*.30||stain<D*D*.12||z/((r-l+1)*(v-u+1))<.45)continue;
+  if(seeds.some(b=>Math.abs(b.x+b.w/2-cx)<bw*.65&&Math.abs(b.y+b.h/2-cy)<bh*.65))continue;
+  let side=Math.max(bw,bh)*1.65;extra.push({x:cx-side/2,y:cy-side/2,w:side,h:side,granuleSeed:true});
+ }
+ return [...seeds,...extra];
+}
+
+async function detect(p){edit=null;p.mode=$('scanMode').value;let found=candidates(p),result=[];p.ref=found.ref;p.rejected=found.rejected;for(let b of found.boxes){let c=await classify(p,b);if(b.review&&!b.single){c.choice='';c.boundaryPending=true;c.reason='세포 경계 확인 후 집계 · '+c.reason;}else if(b.review&&b.single){c.reason+=' · 단일 세포 지정(윤곽 추정 불확실)';}result.push(c)}for(let c of result){delete c.mask;}p.boxes=result}function outlinePreview(p,b){
+ if(!b.outline?.length||!b.bounds?.w||!b.bounds?.h)return b.thumb;
+ let box=scaledBox(b.bounds,1.17),side=Math.max(box.w,box.h),left=box.x+box.w/2-side/2,top=box.y+box.h/2-side/2,c=crop(p,box),x=c.getContext('2d');
+ x.strokeStyle=b.review?'#ffae00':'#00d58b';x.lineWidth=2;x.setLineDash(b.review?[4,3]:[]);x.beginPath();b.outline.forEach((pt,i)=>{let px=(pt.x-left)*224/side,py=(pt.y-top)*224/side;i?x.lineTo(px,py):x.moveTo(px,py)});x.closePath();x.stroke();return c.toDataURL();
+}
+$('showFill').onchange=()=>draw();
+$('cancelOutline').onclick=()=>{if(!busy){edit=null;draw();}};
+$('undoOutline').onclick=()=>{if(edit&&!busy){edit.points.pop();draw();}};
+function polygonArea(poly){let area=0;for(let i=0;i<poly.length;i++){let a=poly[i],b=poly[(i+1)%poly.length];area+=a.x*b.y-a.y*b.x;}return Math.abs(area)/2;}
+$('applyOutline').onclick=async()=>{
+ if(!edit||busy)return;let p=edit.photo,i=edit.i,poly=edit.points.slice(),area=polygonArea(poly);if(poly.length<3||area<9){alert('세포막을 따라 3개 이상의 점을 선택하세요.');return;}
+ let xs=poly.map(v=>v.x),ys=poly.map(v=>v.y),left=Math.min(...xs),top=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-top,diameter=2*Math.sqrt(area/Math.PI),ratio=p.ref?.diam?diameter/p.ref.diam:null;
+ let old=p.boxes[i],b={...old,outline:poly,bounds:{x:left,y:top,w:width,h:height},diameter,ratio,manual:true,review:false,edgeSupport:null,method:'수동 윤곽'};
+ lock(true);try{b=await classify(p,b);b.choice='';b.boundaryPending=false;b.reason='수동 윤곽 수정 완료 · '+b.classificationReason;p.boxes[i]=b;edit=null;draw();}catch(e){alert('윤곽 분석 오류: '+e.message)}finally{lock(false);}
+};
+function draw(){let p=base();if(edit&&edit.photo!==p)edit=null;$('editbar').hidden=!edit;if(edit)$('editmsg').textContent=`후보 ${edit.i+1} 윤곽 수정 · ${edit.points.length}개 점`;$('cards').replaceChildren();if(!p){cv.width=cv.height=1;$('page').textContent='';$('info').textContent='';stats();return}cv.width=p.img.width;cv.height=p.img.height;ctx.drawImage(p.img,0,0);$('page').textContent=`${index+1} / ${photos.length} · ${p.name}`;$('info').textContent=`${p.mode==='single'?'단일 사진':'다중 검출'} · 현재 사진 후보 ${p.boxes.length}개 · 적혈구 기준 지름 ${p.ref?.diam?p.ref.diam.toFixed(1)+' px':'추정 불가'} · 작은 후보 제외 ${p.rejected||0}개`;p.boxes.forEach((b,i)=>{ctx.strokeStyle=b.choice==='__exclude'?'#888':b.review?'#ffae00':'#00d58b';ctx.lineWidth=Math.max(2,cv.width/400);ctx.setLineDash(b.review?[ctx.lineWidth*3,ctx.lineWidth*2]:[]);if(b.outline?.length){ctx.beginPath();b.outline.forEach((pt,i)=>i?ctx.lineTo(pt.x,pt.y):ctx.moveTo(pt.x,pt.y));ctx.closePath();if($('showFill').checked){ctx.fillStyle=b.review?'rgba(255,174,0,.17)':'rgba(0,213,139,.14)';ctx.fill();}ctx.stroke();}else ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.setLineDash([]);ctx.font=`bold ${Math.max(14,cv.width/65)}px sans-serif`;ctx.fillStyle=ctx.strokeStyle;ctx.fillText(String(i+1),b.x,Math.max(16,b.y));let card=document.createElement('div');card.className='cell';let img=document.createElement('img');img.src=outlinePreview(p,b);let text=document.createElement('p');text.textContent=`${i+1}. 모델 1순위: ${tr(b.pred)} (${(b.conf*100).toFixed(1)}%)`;let state=document.createElement('p');state.style.margin='4px 0';state.style.fontWeight='bold';state.style.color=b.choice?'#215f51':'#9a5a00';state.textContent=b.choice==='__exclude'?'집계 제외':b.choice?'집계: '+tr(b.choice):'자동 집계 보류 · 종류 확인 필요';let detail=document.createElement('small');detail.textContent=`모델 입력: ${b.inputMode||'세포 확대'} · 티처블 머신 2순위: ${b.second||'없음'} · ${b.reason||''}`;let sel=document.createElement('select');for(let k of ['',...labels,'__exclude']){let o=document.createElement('option');o.value=k;o.textContent=k==='__exclude'?'백혈구 아님 / 제외':k?tr(k):'미확인';sel.append(o)}sel.value=b.choice;sel.onchange=()=>{if(busy)return;b.choice=sel.value;b.boundaryPending=false;stats();draw()};let del=document.createElement('button');del.textContent='후보 삭제';del.onclick=()=>{if(busy)return;edit=null;p.boxes.splice(i,1);draw()};let sizeInfo=document.createElement('small');sizeInfo.textContent=b.ratio!=null?`세포 추정 지름: ${b.diameter.toFixed(1)} px · 적혈구 대비 ${b.ratio.toFixed(2)}배 · ${b.manual?'수동 윤곽':b.edgeSupport!=null?'경계 대비 단서 '+Math.round(b.edgeSupport*100)+'%':'경계 추정'}`:'적혈구 대비 크기 확인 불가 또는 수동 추가';let fix=document.createElement('button');fix.textContent='윤곽 수정';fix.style.marginTop='5px';fix.onclick=()=>{if(busy)return;edit={photo:p,i,points:[]};draw();cv.scrollIntoView({block:'center',behavior:'smooth'});};let all=document.createElement('details');let summary=document.createElement('summary');summary.textContent='티처블 머신 전체 점수';all.append(summary);for(let pr of b.predictions||[]){let p=document.createElement('p');p.style.margin='4px 0';p.textContent=tr(pr.className)+' '+(pr.probability*100).toFixed(1)+'%';all.append(p);}
+let method=document.createElement('small');method.textContent='검출 방식: '+(b.manual?'수동 윤곽':b.method||'수동 후보');card.append(img,text,state,sizeInfo,method,detail,all);
+if(tr(b.pred)==='단핵구'){
+ let check=document.createElement('small');check.style.display='block';check.style.padding='7px';check.style.background='#eef4f7';
+ check.textContent='단핵구 형태 확인: 접히거나 불규칙한 핵, 상대적으로 섬세한 염색질, 넓고 옅은 회청색 세포질. 굵은 청자색·적주황 과립, 조밀한 둥근 핵, 띠 모양 핵과 미세 호중성 과립도 비교하세요. 공포는 선택적 소견이며 핵 하나만으로 판단하지 않습니다.';
+ card.append(check);
+}
+card.append(sel);if(b.boundaryPending){let confirmB=document.createElement('button');confirmB.textContent='세포 1개 확인';confirmB.onclick=()=>{if(busy)return;b.boundaryPending=false;b.review=false;b.choice=b.modelChoice;b.reason='경계 수동 확인 · '+(b.classificationReason||'티처블 머신 결과 확인 필요');draw()};card.append(confirmB);}card.append(fix,del);$('cards').append(card)});if(edit?.points.length){ctx.save();ctx.strokeStyle='#00bcff';ctx.fillStyle='#00bcff';ctx.lineWidth=Math.max(2,cv.width/450);ctx.beginPath();edit.points.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y));ctx.stroke();for(let v of edit.points){ctx.beginPath();ctx.arc(v.x,v.y,ctx.lineWidth*1.8,0,Math.PI*2);ctx.fill();}ctx.restore();}stats()}function counts(){
+ let map=new Map(labels.map(tr).filter(l=>!['배경','적혈구','혈소판','기타','미확인'].includes(l)).map(l=>[l,0])),pending=0,excluded=0,sizes=new Map();
+ for(let p of photos)for(let b of p.boxes){
+  if(!b.choice)pending++;
+  else if(b.choice==='__exclude'||['배경','적혈구','혈소판','기타','미확인'].includes(tr(b.choice)))excluded++;
+  else{
+   const k=tr(b.choice);map.set(k,(map.get(k)||0)+1);
+   if(typeof b.ratio==='number'&&Number.isFinite(b.ratio)&&b.ratio>0){
+    let sz=sizes.get(k)||{n:0,sum:0};sz.n++;sz.sum+=b.ratio;sizes.set(k,sz);
+   }
+  }
+ }
+ return {map,pending,excluded,n:[...map.values()].reduce((a,b)=>a+b,0),sizes};
+}
+function stats(){
+ let {map,pending,excluded,n,sizes}=counts();
+ $('total').textContent=`사진 ${photos.length}장 · 분류 포함 ${n}개 · 미확인 ${pending}개 · 제외 ${excluded}개`;
+ $('stats').replaceChildren();
+ for(let [k,v] of map){
+  let row=document.createElement('tr'),pct=n?v/n*100:0;
+  for(let s of [tr(k),v,pct.toFixed(2)+'%']){let td=document.createElement('td');td.textContent=s;row.append(td)}
+  let td=document.createElement('td'),bar=document.createElement('progress');bar.max=100;bar.value=pct;td.append(bar);row.append(td);
+  let sz=sizes.get(k);
+  for(let s of [`${sz?.n||0} / ${v}`,sz?.n?(sz.sum/sz.n).toFixed(2)+'배':'—']){
+   let td=document.createElement('td');td.textContent=s;row.append(td);
+  }
+  $('stats').append(row);
+ }
+}function modelFileName(name){return String(name).replace(/\\/g,'/').split('/').pop();}
+async function identifyModelFiles(input){
+ let files=Array.from(input||[]),zips=files.filter(f=>/\.zip$/i.test(f.name));
+ if(zips.length){
+  if(files.length!==1)throw Error('ZIP 파일 한 개만 선택하거나, 압축을 푼 모델 파일 3개를 함께 선택해 주세요.');
+  if(typeof JSZip==='undefined')throw Error('ZIP 압축 해제 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하거나 ZIP을 직접 풀어 파일 3개를 선택해 주세요.');
+  const zip=await JSZip.loadAsync(zips[0]);
+  const entries=Object.values(zip.files).filter(e=>!e.dir&&!e.name.startsWith('__MACOSX/'));
+  files=[];
+  for(const entry of entries){
+   let name=modelFileName(entry.name);
+   if(!/^(model\.json|metadata\.json)$/i.test(name)&&!/\.bin$/i.test(name))continue;
+   files.push(new File([await entry.async('uint8array')],name,{type:/\.json$/i.test(name)?'application/json':'application/octet-stream'}));
+  }
+ }else if(files.some(f=>/\.tm$/i.test(f.name)))throw Error('.tm은 학습 프로젝트입니다. 티처블 머신에서 모델 내보내기 → TensorFlow.js → 모델 다운로드로 받아 주세요.');
+ const pick=name=>{let found=files.filter(f=>modelFileName(f.name).toLowerCase()===name);if(found.length!==1)throw Error(name+' 파일이 '+(found.length?'여러 개 있습니다. 하나의 모델만 선택해 주세요.':'없습니다.'));return found[0];};
+ const topology=pick('model.json'),metadata=pick('metadata.json');
+ let json,meta;
+ try{json=JSON.parse(await topology.text());meta=JSON.parse(await metadata.text());}catch{throw Error('model.json 또는 metadata.json 파일의 JSON 형식이 올바르지 않습니다.');}
+ if(!json.modelTopology||!Array.isArray(json.weightsManifest))throw Error('TensorFlow.js 이미지 모델 형식이 아닙니다.');
+ if(!Array.isArray(meta.labels)||!meta.labels.length||meta.labels.some(l=>typeof l!=='string'||!l.trim()))throw Error('metadata.json의 클래스 이름을 확인해 주세요.');
+ if(meta.packageName&&/pose|audio/i.test(meta.packageName))throw Error('이미지 분류용 티처블 머신 모델을 선택해 주세요.');
+ const paths=json.weightsManifest.flatMap(g=>g.paths||[]);
+ if(paths.length!==1)throw Error('티처블 머신 표준 단일 가중치 파일로 내보낸 TensorFlow.js 모델을 선택해 주세요.');
+ const weights=pick(modelFileName(paths[0]).toLowerCase());
+ if(!weights.size)throw Error('가중치 파일이 비어 있습니다.');
+ return [topology,weights,metadata];
+}
+let pendingModelFiles=[];
+function selectModelFiles(input){
+ if(busy)return;
+ pendingModelFiles=Array.from(input||[]);
+ $('modelselection').textContent=pendingModelFiles.length?'선택: '+pendingModelFiles.map(f=>f.name).join(' · '):'모델 파일을 선택하거나 끌어다 놓으세요.';
+ $('loadLocal').disabled=!pendingModelFiles.length;
+}
+async function connectModel(loader,source){
+ if(busy)return;
+ if(photos.length&&!confirm('모델을 변경하면 기존 사진과 결과가 초기화됩니다. 계속할까요?'))return;
+ lock(true);
+ try{
+  status(source+' 연결 중…');
+  if(typeof tmImage==='undefined')throw Error('티처블 머신 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+  const m=await loader(),nextLabels=m.getClassLabels();
+  if(!Array.isArray(nextLabels)||!nextLabels.length)throw Error('분류 클래스가 없습니다.');
+  const old=model;model=m;labels=nextLabels;photos=[];index=0;edit=null;
+  if(old&&old!==m&&typeof old.dispose==='function'){try{old.dispose()}catch{}}
+  status(source+' 연결 완료: '+labels.map(tr).join(', '));draw();
+ }catch(e){status(source+' 연결 실패: '+e.message+(model?' (기존 모델과 분석 결과는 유지됩니다)':''));}
+ finally{lock(false);}
+}
+$('load').onclick=()=>connectModel(async()=>{
+ const u=new URL($('url').value);
+ if(u.protocol!=='https:')throw Error('HTTPS 링크를 입력하세요');
+ const root=u.href.replace(/\/?$/,'/');
+ return tmImage.load(root+'model.json',root+'metadata.json');
+},'URL 모델');
+$('loadLocal').onclick=()=>{
+ if(!pendingModelFiles.length)return;
+ const selected=[...pendingModelFiles];
+ return connectModel(async()=>tmImage.loadFromFiles(...await identifyModelFiles(selected)),'파일 모델');
+};
+$('modelFiles').onchange=e=>selectModelFiles(e.target.files);
+const modelZone=$('modelDropzone');
+modelZone.addEventListener('dragover',e=>{e.preventDefault();if(!busy)modelZone.classList.add('active')});
+modelZone.addEventListener('dragleave',e=>{if(!modelZone.contains(e.relatedTarget))modelZone.classList.remove('active')});
+modelZone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();modelZone.classList.remove('active');if(!busy){$('modelFiles').value='';selectModelFiles(e.dataTransfer.files)}});
+
+async function uploadFiles(files){if(busy){$('uploadstatus').textContent='처리 중입니다. 완료 후 다시 넣어 주세요.';return}if(!model){$('uploadstatus').textContent='모델을 먼저 연결해 주세요.';return}let list=Array.from(files).filter(f=>f.type.startsWith('image/')||(!f.type&&/\.(png|jpe?g|webp|bmp|gif|tiff?)$/i.test(f.name)));if(!list.length){$('uploadstatus').textContent='이미지 파일을 넣어 주세요.';return}lock(true);let added=0,duplicates=0,errors=0;try{for(let f of list){$('uploadstatus').textContent=`분석 중: ${f.name}`;try{let bytes=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join(',');if(photos.some(p=>p.hash===hash)){duplicates++;continue}let img=new Image(),u=URL.createObjectURL(f);try{img.src=u;await img.decode();let p={img,name:f.name,hash,boxes:[]};await detect(p);photos.push(p);added++;index=photos.length-1;draw()}finally{URL.revokeObjectURL(u)}}catch(err){errors++;console.error(err)}}}finally{$('files').value='';lock(false);$('uploadstatus').textContent=`분석 완료: ${added}장 추가 · 중복 ${duplicates}장 · 오류 ${errors}장 · 이미지 외 ${files.length-list.length}개 제외`;}}$('files').onchange=e=>uploadFiles(Array.from(e.target.files));const zone=$('dropzone');let dragDepth=0;function fileDrag(e){return Array.from(e.dataTransfer?.types||[]).includes('Files')}window.addEventListener('dragover',e=>{if(fileDrag(e))e.preventDefault()});window.addEventListener('drop',e=>{if(fileDrag(e))e.preventDefault()});zone.addEventListener('dragenter',e=>{if(!fileDrag(e))return;e.preventDefault();dragDepth++;if(!busy)zone.classList.add('active')});zone.addEventListener('dragover',e=>{if(!fileDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy'});zone.addEventListener('dragleave',e=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)zone.classList.remove('active')});zone.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;zone.classList.remove('active');uploadFiles(Array.from(e.dataTransfer.files))});$('prev').onclick=()=>{index=Math.max(0,index-1);draw()};$('next').onclick=()=>{index=Math.min(photos.length-1,index+1);draw()};$('detect').onclick=async()=>{if(!base()||!model)return;if(!confirm('현재 사진의 기존 후보와 수정 결과를 다시 계산할까요?'))return;lock(true);try{await detect(base());draw()}catch(e){alert(e.message)}finally{lock(false)}};function point(e){let r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}}cv.onpointerdown=e=>{if(busy||!base()||!model)return;if(edit){edit.points.push(point(e));draw();return;}start=point(e);cv.setPointerCapture(e.pointerId)};cv.onpointerup=async e=>{if(edit||!start||busy)return;let end=point(e),b={x:Math.min(start.x,end.x),y:Math.min(start.y,end.y),w:Math.abs(start.x-end.x),h:Math.abs(start.y-end.y)};start=null;if(b.w<3||b.h<3)return;lock(true);try{base().boxes.push(await classify(base(),b));draw()}catch(e){alert(e.message)}finally{lock(false)}};cv.onpointercancel=()=>start=null;$('reset').onclick=()=>{if(confirm('모든 사진과 누적 결과를 삭제할까요?')){photos=[];index=0;draw()}};$('csv').onclick=()=>{
+ let {map,n,pending,excluded,sizes}=counts(),esc=s=>'"'+String(s).replaceAll('"','""')+'"';
+ let totalMeasured=0,totalSum=0;for(let sz of sizes.values()){totalMeasured+=sz.n;totalSum+=sz.sum}
+ let lines=['종류,개수,구성비(%),크기 측정 수,크기 측정 불가 수,적혈구 대비 평균 지름(배)',
+ ...[...map].map(([k,v])=>{let sz=sizes.get(k),m=sz?.n||0;return [esc(tr(k)),v,n?(v/n*100).toFixed(2):'0',m,v-m,m?(sz.sum/m).toFixed(4):''].join(',')}),
+ ['전체',n,n?100:0,totalMeasured,n-totalMeasured,totalMeasured?(totalSum/totalMeasured).toFixed(4):''].join(','),
+ `미확인,${pending},,,,`,`제외,${excluded},,,,`];
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='백혈구_누적결과.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};draw();$('load').click();
+</script></html>

@@ -32,5 +32,11 @@
     "name": "백혈구 동정 테스트",
     "subject": "생명과학",
     "url": "https://kwker0406.github.io/class-games/wbc-test/"
+  },
+  {
+    "id": "leukocyte",
+    "name": "백혈구 연구 분석기",
+    "subject": "생명과학",
+    "url": "https://kwker0406.github.io/class-games/leukocyte/"
   }
 ]
